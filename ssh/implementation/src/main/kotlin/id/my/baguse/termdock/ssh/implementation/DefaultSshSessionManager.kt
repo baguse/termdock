@@ -23,6 +23,10 @@ import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.SecurityUtils
 import net.schmizz.sshj.userauth.UserAuthException
+import net.schmizz.sshj.userauth.method.AuthKeyboardInteractive
+import net.schmizz.sshj.userauth.method.AuthPassword
+import net.schmizz.sshj.userauth.method.PasswordResponseProvider
+import net.schmizz.sshj.userauth.password.PasswordUtils
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.StringReader
 import java.security.Security
@@ -107,7 +111,8 @@ class DefaultSshSessionManager(
                 runCatching { transport.close() }
                 throw e
             } catch (e: UserAuthException) {
-                ConnectionLogBuffer.log("SSH", "Auth failed: ${e.message}")
+                val allowed = runCatching { client.userAuth.allowedMethods }.getOrNull()
+                ConnectionLogBuffer.log("SSH", "Auth failed: ${e.message} (server allowed: $allowed)")
                 runCatching { client.close() }
                 runCatching { transport.close() }
                 throw SshException(SshError.AuthenticationFailed(e.message), cause = e)
@@ -152,7 +157,12 @@ class DefaultSshSessionManager(
             is AuthenticationConfig.Password -> {
                 val password = secretResolver.resolve(auth.credentialId)
                     ?: throw SshException(SshError.AuthenticationFailed("Missing password credential"))
-                client.authPassword(profile.username, password)
+                val chars = password.toCharArray()
+                client.auth(
+                    profile.username,
+                    AuthPassword(PasswordUtils.createOneOff(chars)),
+                    AuthKeyboardInteractive(PasswordResponseProvider(PasswordUtils.createOneOff(chars))),
+                )
             }
 
             is AuthenticationConfig.PrivateKey -> {
