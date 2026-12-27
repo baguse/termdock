@@ -30,6 +30,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -39,6 +46,7 @@ import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
 import com.baguse.sshworkspace.feature.workspace.WorkspaceViewModel
+import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.terminal.api.TerminalKey
 
 @Composable
@@ -67,10 +75,55 @@ fun WorkspaceScreen(
         )
     }
 
+    val focusedPaneId = activeTab?.focusedPaneId
+        ?: activeTab?.let { PaneTreeOps.collectPaneIds(it.rootPane).firstOrNull() }
+
+    if (state.showTunnelsDialog) {
+        TunnelsDialog(
+            forwards = focusedPaneId?.let { state.activeForwards[it] }.orEmpty(),
+            onStartLocalForward = viewModel::startLocalForward,
+            onStopForward = viewModel::stopForward,
+            onDismiss = viewModel::dismissTunnelsDialog,
+        )
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
-            .imePadding(),
+            .imePadding()
+            .onPreviewKeyEvent { event ->
+                if (event.type == KeyEventType.KeyDown && event.isCtrlPressed) {
+                    when {
+                        event.isShiftPressed && event.key == Key.T -> {
+                            viewModel.createTab()
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.W -> {
+                            viewModel.closeActiveTab()
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.D -> {
+                            viewModel.splitFocusedPane(SplitDirection.HORIZONTAL)
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.E -> {
+                            viewModel.splitFocusedPane(SplitDirection.VERTICAL)
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.Tab -> {
+                            viewModel.stepTab(-1)
+                            true
+                        }
+                        !event.isShiftPressed && event.key == Key.Tab -> {
+                            viewModel.stepTab(1)
+                            true
+                        }
+                        else -> false
+                    }
+                } else {
+                    false
+                }
+            },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -87,6 +140,7 @@ fun WorkspaceScreen(
                     onCreateTab = viewModel::createTab,
                     onSplitHorizontal = { viewModel.splitFocusedPane(SplitDirection.HORIZONTAL) },
                     onSplitVertical = { viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
+                    onOpenTunnels = viewModel::openTunnelsDialog,
                 )
 
                 val paneCount = PaneTreeOps.collectPaneIds(activeTab.rootPane).size
@@ -132,6 +186,7 @@ private fun WorkspaceTabBar(
     onCreateTab: () -> Unit,
     onSplitHorizontal: () -> Unit,
     onSplitVertical: () -> Unit,
+    onOpenTunnels: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -209,6 +264,17 @@ private fun WorkspaceTabBar(
             ) {
                 Text(
                     text = "Split V",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.clickable(onClick = onOpenTunnels),
+            ) {
+                Text(
+                    text = "Tunnels",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -506,6 +572,90 @@ private fun ServerPickerDialog(
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text("Cancel")
+            }
+        },
+    )
+}
+
+@Composable
+private fun TunnelsDialog(
+    forwards: List<ActivePortForward>,
+    onStartLocalForward: (localPort: Int, remoteHost: String, remotePort: Int) -> Unit,
+    onStopForward: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var localPort by remember { mutableStateOf("8080") }
+    var remoteHost by remember { mutableStateOf("127.0.0.1") }
+    var remotePort by remember { mutableStateOf("3000") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Port Forwarding (-L)") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (forwards.isEmpty()) {
+                    Text(
+                        text = "No active tunnels on the focused pane.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    forwards.forEach { fwd ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(fwd.description, style = MaterialTheme.typography.labelMedium)
+                            TextButton(onClick = { onStopForward(fwd.id) }) {
+                                Text("Stop")
+                            }
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(
+                        value = localPort,
+                        onValueChange = { localPort = it.filter(Char::isDigit) },
+                        label = { Text("Local") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                    OutlinedTextField(
+                        value = remoteHost,
+                        onValueChange = { remoteHost = it },
+                        label = { Text("Dest Host") },
+                        singleLine = true,
+                        modifier = Modifier.weight(2f),
+                    )
+                    OutlinedTextField(
+                        value = remotePort,
+                        onValueChange = { remotePort = it.filter(Char::isDigit) },
+                        label = { Text("Dest Port") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val lp = localPort.toIntOrNull()
+                    val rp = remotePort.toIntOrNull()
+                    if (lp != null && rp != null && remoteHost.isNotBlank()) {
+                        onStartLocalForward(lp, remoteHost.trim(), rp)
+                    }
+                },
+            ) {
+                Text("Start Tunnel")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Close")
             }
         },
     )

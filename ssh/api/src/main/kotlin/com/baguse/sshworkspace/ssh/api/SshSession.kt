@@ -38,12 +38,32 @@ interface SshShellChannel {
     suspend fun close()
 }
 
+interface ActivePortForward {
+    val id: String
+    val description: String
+    suspend fun close()
+}
+
 interface SshSession {
     val sessionId: String
     val profileId: String
     val state: StateFlow<SshSessionState>
 
     suspend fun openShell(pty: PtyConfig = PtyConfig()): SshShellChannel
+    suspend fun startLocalForward(
+        localHost: String = "127.0.0.1",
+        localPort: Int,
+        remoteHost: String,
+        remotePort: Int,
+    ): ActivePortForward
+
+    suspend fun startRemoteForward(
+        remoteHost: String = "127.0.0.1",
+        remotePort: Int,
+        localHost: String,
+        localPort: Int,
+    ): ActivePortForward
+
     suspend fun disconnect()
 }
 

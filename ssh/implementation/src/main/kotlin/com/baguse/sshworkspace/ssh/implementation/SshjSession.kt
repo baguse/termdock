@@ -3,19 +3,31 @@ package com.baguse.sshworkspace.ssh.implementation
 import com.baguse.sshworkspace.core.common.AppDispatchers
 import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
+import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.ssh.api.PtyConfig
 import com.baguse.sshworkspace.ssh.api.SshSession
 import com.baguse.sshworkspace.ssh.api.SshSessionState
 import com.baguse.sshworkspace.ssh.api.SshShellChannel
 import com.baguse.sshworkspace.transport.api.SshTransport
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.connection.channel.direct.Parameters
 import net.schmizz.sshj.connection.channel.direct.Session
+import net.schmizz.sshj.connection.channel.forwarded.RemotePortForwarder
+import net.schmizz.sshj.connection.channel.forwarded.SocketForwardingConnectListener
 import java.io.InputStream
 import java.io.OutputStream
+import java.net.InetAddress
+import java.net.InetSocketAddress
+import java.net.ServerSocket
+import java.util.UUID
 
 internal class SshjSession(
     override val sessionId: String,
@@ -28,6 +40,7 @@ internal class SshjSession(
 
     private val _state = MutableStateFlow<SshSessionState>(SshSessionState.Connected)
     override val state: StateFlow<SshSessionState> = _state.asStateFlow()
+    private val forwardScope = CoroutineScope(SupervisorJob() + dispatchers.io)
 
     override suspend fun openShell(pty: PtyConfig): SshShellChannel = withContext(dispatchers.io) {
         try {
@@ -44,6 +57,52 @@ internal class SshjSession(
             SshjShellChannel(sshSession, shell, dispatchers)
         } catch (e: Exception) {
             throw SshException(SshError.Unknown("Failed to open PTY shell: ${e.message}", e), cause = e)
+        }
+    }
+
+    override suspend fun startLocalForward(
+        localHost: String,
+        localPort: Int,
+        remoteHost: String,
+        remotePort: Int,
+    ): ActivePortForward = withContext(dispatchers.io) {
+        val serverSocket = ServerSocket(localPort, 50, InetAddress.getByName(localHost))
+        val params = Parameters(localHost, localPort, remoteHost, remotePort)
+        val forwarder = client.newLocalPortForwarder(params, serverSocket)
+        val job: Job = forwardScope.launch {
+            runCatching { forwarder.listen() }
+        }
+        object : ActivePortForward {
+            override val id: String = UUID.randomUUID().toString()
+            override val description: String = "L $localHost:$localPort -> $remoteHost:$remotePort"
+            override suspend fun close() {
+                withContext(dispatchers.io) {
+                    runCatching { serverSocket.close() }
+                    job.cancel()
+                }
+            }
+        }
+    }
+
+    override suspend fun startRemoteForward(
+        remoteHost: String,
+        remotePort: Int,
+        localHost: String,
+        localPort: Int,
+    ): ActivePortForward = withContext(dispatchers.io) {
+        val forward = RemotePortForwarder.Forward(remoteHost, remotePort)
+        val bound = client.remotePortForwarder.bind(
+            forward,
+            SocketForwardingConnectListener(InetSocketAddress(localHost, localPort)),
+        )
+        object : ActivePortForward {
+            override val id: String = UUID.randomUUID().toString()
+            override val description: String = "R $remoteHost:${bound.port} -> $localHost:$localPort"
+            override suspend fun close() {
+                withContext(dispatchers.io) {
+                    runCatching { client.remotePortForwarder.cancel(bound) }
+                }
+            }
         }
     }
 

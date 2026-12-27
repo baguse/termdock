@@ -17,6 +17,7 @@ import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.Workspace
 import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
+import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.terminal.api.TerminalKey
 import com.baguse.sshworkspace.terminal.api.TerminalModifiers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,9 +35,11 @@ data class WorkspaceUiState(
     val servers: List<SshConnectionProfile> = emptyList(),
     val sshKeys: List<SshKeyMetadata> = emptyList(),
     val paneStates: Map<String, PaneConnectionState> = emptyMap(),
+    val activeForwards: Map<String, List<ActivePortForward>> = emptyMap(),
     val ctrlActive: Boolean = false,
     val altActive: Boolean = false,
     val serverPickerTargetPaneId: String? = null,
+    val showTunnelsDialog: Boolean = false,
     val supportsCloudflared: Boolean = false,
     val importStatusMessage: String? = null,
 )
@@ -56,6 +59,7 @@ class WorkspaceViewModel(
         val ctrlActive: Boolean = false,
         val altActive: Boolean = false,
         val serverPickerTargetPaneId: String? = null,
+        val showTunnelsDialog: Boolean = false,
         val importStatusMessage: String? = null,
     )
 
@@ -64,16 +68,30 @@ class WorkspaceViewModel(
         serverRepository.observeServers(),
         sshKeyRepository.observeKeys(),
         coordinator.paneStates,
+        coordinator.activeForwards,
         localUi,
-    ) { workspaces, servers, sshKeys, paneStates, local ->
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val workspaces = values[0] as List<Workspace>
+        @Suppress("UNCHECKED_CAST")
+        val servers = values[1] as List<SshConnectionProfile>
+        @Suppress("UNCHECKED_CAST")
+        val sshKeys = values[2] as List<SshKeyMetadata>
+        @Suppress("UNCHECKED_CAST")
+        val paneStates = values[3] as Map<String, PaneConnectionState>
+        @Suppress("UNCHECKED_CAST")
+        val activeForwards = values[4] as Map<String, List<ActivePortForward>>
+        val local = values[5] as LocalUiState
         WorkspaceUiState(
             workspace = workspaces.firstOrNull(),
             servers = servers,
             sshKeys = sshKeys,
             paneStates = paneStates,
+            activeForwards = activeForwards,
             ctrlActive = local.ctrlActive,
             altActive = local.altActive,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
+            showTunnelsDialog = local.showTunnelsDialog,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
             importStatusMessage = local.importStatusMessage,
         )
@@ -116,6 +134,31 @@ class WorkspaceViewModel(
 
     fun selectTab(tabId: String) = updateWorkspace { ws ->
         ws.copy(activeTabId = tabId, updatedAt = System.currentTimeMillis())
+    }
+
+    fun stepTab(delta: Int) = updateWorkspace { ws ->
+        if (ws.tabs.size <= 1) return@updateWorkspace ws
+        val currentIdx = ws.tabs.indexOfFirst { it.id == ws.activeTabId }.coerceAtLeast(0)
+        val nextIdx = (currentIdx + delta).mod(ws.tabs.size)
+        ws.copy(activeTabId = ws.tabs[nextIdx].id, updatedAt = System.currentTimeMillis())
+    }
+
+    fun openTunnelsDialog() = localUi.update { it.copy(showTunnelsDialog = true) }
+    fun dismissTunnelsDialog() = localUi.update { it.copy(showTunnelsDialog = false) }
+
+    fun startLocalForward(localPort: Int, remoteHost: String, remotePort: Int) {
+        val focused = focusedPaneId() ?: return
+        coordinator.startLocalForward(focused, localPort, remoteHost, remotePort)
+    }
+
+    fun stopForward(forwardId: String) {
+        val focused = focusedPaneId() ?: return
+        coordinator.stopForward(focused, forwardId)
+    }
+
+    fun closeActiveTab() {
+        val activeId = uiState.value.workspace?.activeTabId ?: return
+        closeTab(activeId)
     }
 
     fun createTab() = updateWorkspace { ws ->

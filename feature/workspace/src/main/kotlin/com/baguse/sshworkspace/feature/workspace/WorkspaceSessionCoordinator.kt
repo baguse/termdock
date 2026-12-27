@@ -3,6 +3,7 @@ package com.baguse.sshworkspace.feature.workspace
 import com.baguse.sshworkspace.core.common.AppDispatchers
 import com.baguse.sshworkspace.core.common.SshException
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.ssh.api.PtyConfig
 import com.baguse.sshworkspace.ssh.api.SshSession
 import com.baguse.sshworkspace.ssh.api.SshShellChannel
@@ -43,11 +44,15 @@ class WorkspaceSessionCoordinator(
         var session: SshSession? = null,
         var shell: SshShellChannel? = null,
         var ioJobs: List<Job> = emptyList(),
+        val forwards: MutableList<ActivePortForward> = mutableListOf(),
     )
 
     private val runtimes = ConcurrentHashMap<String, PaneRuntime>()
     private val _paneStates = MutableStateFlow<Map<String, PaneConnectionState>>(emptyMap())
     val paneStates: StateFlow<Map<String, PaneConnectionState>> = _paneStates.asStateFlow()
+
+    private val _activeForwards = MutableStateFlow<Map<String, List<ActivePortForward>>>(emptyMap())
+    val activeForwards: StateFlow<Map<String, List<ActivePortForward>>> = _activeForwards.asStateFlow()
 
     @Volatile
     private var ctrlOneShotForPane: String? = null
@@ -111,6 +116,37 @@ class WorkspaceSessionCoordinator(
         ctrlOneShotForPane = if (armed) paneId else null
     }
 
+    fun startLocalForward(
+        paneId: String,
+        localPort: Int,
+        remoteHost: String,
+        remotePort: Int,
+    ) {
+        val runtime = runtimes[paneId] ?: return
+        val session = runtime.session ?: return
+        scope.launch {
+            runCatching {
+                val forward = session.startLocalForward(
+                    localPort = localPort,
+                    remoteHost = remoteHost,
+                    remotePort = remotePort,
+                )
+                runtime.forwards.add(forward)
+                _activeForwards.update { it + (paneId to runtime.forwards.toList()) }
+            }
+        }
+    }
+
+    fun stopForward(paneId: String, forwardId: String) {
+        val runtime = runtimes[paneId] ?: return
+        val target = runtime.forwards.firstOrNull { it.id == forwardId } ?: return
+        runtime.forwards.remove(target)
+        _activeForwards.update { it + (paneId to runtime.forwards.toList()) }
+        scope.launch {
+            runCatching { target.close() }
+        }
+    }
+
     private fun startIoPump(paneId: String, runtime: PaneRuntime, shell: SshShellChannel) {
         val stdoutJob = scope.launch(dispatchers.io) {
             pumpStreamToTerminal(runtime.adapter, shell.stdout)
@@ -161,6 +197,8 @@ class WorkspaceSessionCoordinator(
     private suspend fun cleanupRuntimeIo(runtime: PaneRuntime) {
         runtime.ioJobs.forEach { it.cancel() }
         runtime.ioJobs = emptyList()
+        runtime.forwards.forEach { runCatching { it.close() } }
+        runtime.forwards.clear()
         runCatching { runtime.shell?.close() }
         runtime.shell = null
         runtime.session?.let { session ->
