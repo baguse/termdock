@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -52,7 +53,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import id.my.baguse.termdock.domain.workspace.PaneNode
 import id.my.baguse.termdock.domain.workspace.SplitDirection
@@ -141,7 +144,9 @@ private fun SplitPaneContainer(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    var liveRatio by remember(split.splitId, split.ratio) { mutableFloatStateOf(split.safeRatio) }
+    val committedRatio = split.safeRatio
+    var dragRatio by remember(split.splitId, committedRatio) { mutableFloatStateOf(committedRatio) }
+    var isDragging by remember(split.splitId) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         val totalSizePx = with(density) {
@@ -166,19 +171,31 @@ private fun SplitPaneContainer(
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
-                        .weight(liveRatio)
+                        .weight(committedRatio)
                         .fillMaxHeight(),
                 )
                 SplitResizeHandle(
                     isHorizontalSplit = true,
                     totalSizePx = totalSizePx,
+                    onDragStart = {
+                        dragRatio = committedRatio
+                        isDragging = true
+                    },
                     onDragDelta = { deltaPx ->
-                        liveRatio = (liveRatio + deltaPx / totalSizePx)
+                        dragRatio = (dragRatio + deltaPx / totalSizePx)
                             .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
                     },
-                    onDragFinished = { onResizeSplit(split.splitId, liveRatio) },
+                    onDragFinished = {
+                        isDragging = false
+                        onResizeSplit(split.splitId, dragRatio)
+                    },
+                    onDragCancelled = {
+                        isDragging = false
+                        dragRatio = committedRatio
+                    },
                     onDoubleTapReset = {
-                        liveRatio = 0.5f
+                        isDragging = false
+                        dragRatio = 0.5f
                         onResizeSplit(split.splitId, 0.5f)
                     },
                 )
@@ -198,7 +215,7 @@ private fun SplitPaneContainer(
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
-                        .weight(1f - liveRatio)
+                        .weight(1f - committedRatio)
                         .fillMaxHeight(),
                 )
             }
@@ -220,19 +237,31 @@ private fun SplitPaneContainer(
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
-                        .weight(liveRatio)
+                        .weight(committedRatio)
                         .fillMaxWidth(),
                 )
                 SplitResizeHandle(
                     isHorizontalSplit = false,
                     totalSizePx = totalSizePx,
+                    onDragStart = {
+                        dragRatio = committedRatio
+                        isDragging = true
+                    },
                     onDragDelta = { deltaPx ->
-                        liveRatio = (liveRatio + deltaPx / totalSizePx)
+                        dragRatio = (dragRatio + deltaPx / totalSizePx)
                             .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
                     },
-                    onDragFinished = { onResizeSplit(split.splitId, liveRatio) },
+                    onDragFinished = {
+                        isDragging = false
+                        onResizeSplit(split.splitId, dragRatio)
+                    },
+                    onDragCancelled = {
+                        isDragging = false
+                        dragRatio = committedRatio
+                    },
                     onDoubleTapReset = {
-                        liveRatio = 0.5f
+                        isDragging = false
+                        dragRatio = 0.5f
                         onResizeSplit(split.splitId, 0.5f)
                     },
                 )
@@ -252,8 +281,29 @@ private fun SplitPaneContainer(
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
-                        .weight(1f - liveRatio)
+                        .weight(1f - committedRatio)
                         .fillMaxWidth(),
+                )
+            }
+        }
+
+        if (isDragging) {
+            val offsetPx = (dragRatio * totalSizePx).roundToInt()
+            if (split.direction == SplitDirection.HORIZONTAL) {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(x = offsetPx - 2, y = 0) }
+                        .width(4.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.primary),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .offset { IntOffset(x = 0, y = offsetPx - 2) }
+                        .height(4.dp)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.primary),
                 )
             }
         }
@@ -487,8 +537,10 @@ private fun TerminalPaneCard(
 private fun SplitResizeHandle(
     isHorizontalSplit: Boolean,
     totalSizePx: Float,
+    onDragStart: () -> Unit,
     onDragDelta: (Float) -> Unit,
     onDragFinished: () -> Unit,
+    onDragCancelled: () -> Unit,
     onDoubleTapReset: () -> Unit,
 ) {
     var dragging by remember { mutableStateOf(false) }
@@ -513,14 +565,17 @@ private fun SplitResizeHandle(
             }
             .pointerInput(isHorizontalSplit, totalSizePx) {
                 detectDragGestures(
-                    onDragStart = { dragging = true },
+                    onDragStart = {
+                        dragging = true
+                        onDragStart()
+                    },
                     onDragEnd = {
                         dragging = false
                         onDragFinished()
                     },
                     onDragCancel = {
                         dragging = false
-                        onDragFinished()
+                        onDragCancelled()
                     },
                 ) { change, dragAmount ->
                     change.consume()
