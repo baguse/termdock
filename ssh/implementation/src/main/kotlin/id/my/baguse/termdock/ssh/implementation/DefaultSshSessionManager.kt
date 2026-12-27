@@ -88,6 +88,8 @@ class DefaultSshSessionManager(
             ConnectionLogBuffer.log("SSH", "Connecting ${profile.username}@${profile.hostname}:${profile.port} via ${provider.id}")
             val transport = provider.connect(transportConfig)
             val client = SSHClient(DefaultConfig())
+            client.connectTimeout = profile.connectTimeoutMs
+            client.timeout = profile.connectTimeoutMs
             client.socketFactory = SshTransportSocketFactory(transport)
             client.addHostKeyVerifier(
                 SshjHostKeyVerifierAdapter(

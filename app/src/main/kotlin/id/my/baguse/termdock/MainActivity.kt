@@ -48,6 +48,8 @@ import id.my.baguse.termdock.feature.workspace.WorkspaceViewModel
 import id.my.baguse.termdock.feature.workspace.ui.WorkspaceScreen
 import id.my.baguse.termdock.poc.UnknownHostPromptState
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import org.koin.android.ext.android.inject
 import org.koin.androidx.viewmodel.ext.android.viewModel
 
@@ -120,8 +122,12 @@ class MainActivity : FragmentActivity() {
                 DisposableEffect(Unit) {
                     hostTrustBridge.activeHandler.value = { host, port, algo, fp ->
                         val deferred = CompletableDeferred<Boolean>()
-                        hostPrompt = UnknownHostPromptState(host, port, algo, fp, deferred)
-                        deferred.await().also { hostPrompt = null }
+                        withContext(Dispatchers.Main) {
+                            hostPrompt = UnknownHostPromptState(host, port, algo, fp, deferred)
+                        }
+                        deferred.await().also {
+                            withContext(Dispatchers.Main) { hostPrompt = null }
+                        }
                     }
                     onDispose {
                         hostTrustBridge.activeHandler.value = null
