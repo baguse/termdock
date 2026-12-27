@@ -61,6 +61,7 @@ dependencies {
     implementation(project(":core:design-system"))
     implementation(project(":domain:connection"))
     implementation(project(":domain:workspace"))
+    implementation(project(":feature:workspace"))
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
     implementation(project(":ssh:api"))
