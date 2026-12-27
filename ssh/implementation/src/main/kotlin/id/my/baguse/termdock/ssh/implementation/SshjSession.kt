@@ -241,12 +241,18 @@ internal class SshjSession(
 
     override suspend fun measureLatencyMs(): Long? = withContext(dispatchers.io) {
         if (!client.isConnected) return@withContext null
-        runCatching {
-            val startNs = System.nanoTime()
+        val startNs = System.nanoTime()
+        try {
             client.connection.sendGlobalRequest("keepalive@openssh.com", true, ByteArray(0))
                 .retrieve(5, TimeUnit.SECONDS)
             ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-        }.getOrNull()
+        } catch (_: net.schmizz.sshj.connection.ConnectionException) {
+            // OpenSSH replies to keepalive@openssh.com with SSH_MSG_REQUEST_FAILURE,
+            // which SSHJ surfaces as ConnectionException — a valid server RTT reply.
+            ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+        } catch (_: Exception) {
+            null
+        }
     }
 
     override suspend fun disconnect() {
