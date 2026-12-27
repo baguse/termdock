@@ -9,6 +9,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -151,40 +155,46 @@ class MainActivity : FragmentActivity() {
                     )
                 }
 
-                when (destination) {
-                    AppDestination.HOME -> HomeScreen(
-                        edition = BuildConfig.FLAVOR,
-                        viewModel = homeViewModel,
-                        onOpenWorkspace = { workspaceId ->
-                            workspaceViewModel.selectWorkspace(workspaceId)
-                            destination = AppDestination.WORKSPACE
-                        },
-                        onConnectServer = { profile ->
-                            destination = AppDestination.WORKSPACE
-                            workspaceViewModel.connectInFocusedPane(profile)
-                        },
-                        onOpenFiles = { destination = AppDestination.FILES },
-                        onOpenSettings = { destination = AppDestination.SETTINGS },
-                    )
+                AnimatedContent(
+                    targetState = destination,
+                    transitionSpec = { fadeIn() togetherWith fadeOut() },
+                    label = "mainNavigation",
+                ) { target ->
+                    when (target) {
+                        AppDestination.HOME -> HomeScreen(
+                            edition = BuildConfig.FLAVOR,
+                            viewModel = homeViewModel,
+                            onOpenWorkspace = { workspaceId ->
+                                workspaceViewModel.selectWorkspace(workspaceId)
+                                destination = AppDestination.WORKSPACE
+                            },
+                            onConnectServer = { profile ->
+                                destination = AppDestination.WORKSPACE
+                                workspaceViewModel.connectInFocusedPane(profile)
+                            },
+                            onOpenFiles = { destination = AppDestination.FILES },
+                            onOpenSettings = { destination = AppDestination.SETTINGS },
+                        )
 
-                    AppDestination.FILES -> SftpScreen(
-                        viewModel = sftpViewModel,
-                        onBackToWorkspace = { destination = AppDestination.WORKSPACE },
-                    )
+                        AppDestination.FILES -> SftpScreen(
+                            viewModel = sftpViewModel,
+                            onBackToWorkspace = { destination = AppDestination.WORKSPACE },
+                        )
 
-                    AppDestination.SETTINGS -> SettingsScreen(
-                        viewModel = settingsViewModel,
-                        onBack = { destination = AppDestination.HOME },
-                    )
+                        AppDestination.SETTINGS -> SettingsScreen(
+                            viewModel = settingsViewModel,
+                            onBack = { destination = AppDestination.HOME },
+                        )
 
-                    AppDestination.WORKSPACE -> WorkspaceScreen(
-                        edition = BuildConfig.FLAVOR,
-                        viewModel = workspaceViewModel,
-                        fontSizeSp = prefs.fontSizeSp,
-                        darkTheme = prefs.darkTheme,
-                        onOpenHome = { destination = AppDestination.HOME },
-                        onOpenFiles = { destination = AppDestination.FILES },
-                    )
+                        AppDestination.WORKSPACE -> WorkspaceScreen(
+                            edition = BuildConfig.FLAVOR,
+                            viewModel = workspaceViewModel,
+                            fontSizeSp = prefs.fontSizeSp,
+                            darkTheme = prefs.darkTheme,
+                            onOpenHome = { destination = AppDestination.HOME },
+                            onOpenFiles = { destination = AppDestination.FILES },
+                        )
+                    }
                 }
             }
         }

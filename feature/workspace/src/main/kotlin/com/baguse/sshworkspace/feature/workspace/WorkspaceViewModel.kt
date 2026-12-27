@@ -724,6 +724,11 @@ class WorkspaceViewModel(
         coordinator.setCtrlArmed(focused, false)
     }
 
+    fun sendAccessoryText(text: String) {
+        val focused = focusedPaneId() ?: return
+        coordinator.writeRawCommand(focused, text)
+    }
+
     private fun focusedPaneId(): String? {
         val ws = uiState.value.workspace ?: return null
         val tab = ws.tabs.firstOrNull { it.id == ws.activeTabId } ?: ws.tabs.firstOrNull() ?: return null

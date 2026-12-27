@@ -1,6 +1,8 @@
 package com.baguse.sshworkspace.feature.workspace.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -14,11 +16,24 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Folder
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -349,6 +364,7 @@ fun WorkspaceScreen(
                     onToggleAlt = viewModel::toggleAlt,
                     onKey = viewModel::sendAccessoryKey,
                     onCtrlC = { viewModel.sendCtrlChar('c') },
+                    onText = viewModel::sendAccessoryText,
                 )
             }
         }
@@ -373,70 +389,71 @@ private fun WorkspaceTabBar(
     onOpenLogs: () -> Unit,
     onOpenPalette: () -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
+    var showOverflow by remember { mutableStateOf(false) }
+
+    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         Row(
             modifier = Modifier
-                .weight(1f)
-                .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                .fillMaxWidth()
+                .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            tabs.forEach { tab ->
-                val selected = tab.id == activeTabId
-                Surface(
-                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.combinedClickable(
-                        onClick = { onSelectTab(tab.id) },
-                        onLongClick = { onTabOptions(tab.id) },
-                    ),
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically,
+            Row(
+                modifier = Modifier
+                    .weight(1f)
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                tabs.forEach { tab ->
+                    val selected = tab.id == activeTabId
+                    Surface(
+                        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                        shape = RoundedCornerShape(8.dp),
+                        border = if (selected) null else BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                        modifier = Modifier.combinedClickable(
+                            onClick = { onSelectTab(tab.id) },
+                            onLongClick = { onTabOptions(tab.id) },
+                        ),
                     ) {
-                        Text(
-                            text = tab.name,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                        )
-                        Text(
-                            text = "×",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.clickable { onCloseTab(tab.id) },
-                        )
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = tab.name,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                            )
+                            Icon(
+                                imageVector = Icons.Rounded.Close,
+                                contentDescription = "Close tab",
+                                tint = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clickable { onCloseTab(tab.id) },
+                            )
+                        }
                     }
                 }
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable(onClick = onCreateTab),
+                ) {
+                    Text(
+                        text = "+",
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
             }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onCreateTab),
-            ) {
-                Text(
-                    text = "+",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                )
-            }
-        }
 
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.clickable(onClick = onSplitHorizontal),
             ) {
                 Text(
@@ -447,62 +464,7 @@ private fun WorkspaceTabBar(
             }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onSplitVertical),
-            ) {
-                Text(
-                    text = "Split V",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onOpenTunnels),
-            ) {
-                Text(
-                    text = "Tunnels",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onOpenHome),
-            ) {
-                Text(
-                    text = "Home",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onOpenFiles),
-            ) {
-                Text(
-                    text = "Files",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
-                modifier = Modifier.clickable(onClick = onOpenLogs),
-            ) {
-                Text(
-                    text = "Logs",
-                    style = MaterialTheme.typography.labelMedium,
-                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-                )
-            }
-            Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
-                shape = MaterialTheme.shapes.small,
+                shape = RoundedCornerShape(8.dp),
                 modifier = Modifier.clickable(onClick = onOpenPalette),
             ) {
                 Text(
@@ -511,13 +473,72 @@ private fun WorkspaceTabBar(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
             }
-            Text(
-                text = edition,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(start = 4.dp),
-            )
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = RoundedCornerShape(8.dp),
+                modifier = Modifier.clickable(onClick = onOpenHome),
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Home,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = "Home",
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                }
+            }
+            Box {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(8.dp),
+                    modifier = Modifier.clickable { showOverflow = true },
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MoreVert,
+                        contentDescription = "More workspace actions",
+                        modifier = Modifier
+                            .padding(horizontal = 6.dp, vertical = 5.dp)
+                            .size(16.dp),
+                    )
+                }
+                DropdownMenu(
+                    expanded = showOverflow,
+                    onDismissRequest = { showOverflow = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Split Vertically") },
+                        onClick = { showOverflow = false; onSplitVertical() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Port Forwarding (-L / -R / -D)") },
+                        onClick = { showOverflow = false; onOpenTunnels() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("SFTP Files") },
+                        leadingIcon = { Icon(Icons.Rounded.Folder, contentDescription = null) },
+                        onClick = { showOverflow = false; onOpenFiles() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Connection Logs") },
+                        onClick = { showOverflow = false; onOpenLogs() },
+                    )
+                    HorizontalDivider()
+                    DropdownMenuItem(
+                        text = { Text("Edition: $edition") },
+                        enabled = false,
+                        onClick = {},
+                    )
+                }
+            }
         }
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     }
 }
 
@@ -529,24 +550,34 @@ private fun TerminalAccessoryBar(
     onToggleAlt: () -> Unit,
     onKey: (TerminalKey) -> Unit,
     onCtrlC: () -> Unit,
+    onText: (String) -> Unit,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surface)
-            .horizontalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        AccessoryChip("ESC", false) { onKey(TerminalKey.ESCAPE) }
-        AccessoryChip("CTRL", ctrlActive, onToggleCtrl)
-        AccessoryChip("ALT", altActive, onToggleAlt)
-        AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
-        AccessoryChip("^C", false, onCtrlC)
-        AccessoryChip("↑", false) { onKey(TerminalKey.ARROW_UP) }
-        AccessoryChip("↓", false) { onKey(TerminalKey.ARROW_DOWN) }
-        AccessoryChip("←", false) { onKey(TerminalKey.ARROW_LEFT) }
-        AccessoryChip("→", false) { onKey(TerminalKey.ARROW_RIGHT) }
+    Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            AccessoryChip("ESC", false) { onKey(TerminalKey.ESCAPE) }
+            AccessoryChip("CTRL", ctrlActive, onToggleCtrl)
+            AccessoryChip("ALT", altActive, onToggleAlt)
+            AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
+            AccessoryChip("^C", false, onCtrlC)
+            AccessoryChip("/", false) { onText("/") }
+            AccessoryChip("-", false) { onText("-") }
+            AccessoryChip("|", false) { onText("|") }
+            AccessoryChip("↑", false) { onKey(TerminalKey.ARROW_UP) }
+            AccessoryChip("↓", false) { onKey(TerminalKey.ARROW_DOWN) }
+            AccessoryChip("←", false) { onKey(TerminalKey.ARROW_LEFT) }
+            AccessoryChip("→", false) { onKey(TerminalKey.ARROW_RIGHT) }
+            AccessoryChip("HOME", false) { onKey(TerminalKey.HOME) }
+            AccessoryChip("END", false) { onKey(TerminalKey.END) }
+            AccessoryChip("PGUP", false) { onKey(TerminalKey.PAGE_UP) }
+            AccessoryChip("PGDN", false) { onKey(TerminalKey.PAGE_DOWN) }
+        }
     }
 }
 
@@ -556,14 +587,22 @@ private fun AccessoryChip(
     active: Boolean,
     onClick: () -> Unit,
 ) {
+    val bg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        label = "chipBg",
+    )
+    val fg by animateColorAsState(
+        targetValue = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+        label = "chipFg",
+    )
     Surface(
-        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small,
+        color = bg,
+        shape = RoundedCornerShape(6.dp),
         modifier = Modifier.clickable(onClick = onClick),
     ) {
         Text(
             text = label,
-            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            color = fg,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )

@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -154,39 +155,107 @@ fun SftpScreen(
                     }
                 }
             } else {
-                Row(
+                var activeMobilePane by remember { mutableStateOf("remote") }
+                BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
                         .fillMaxWidth(),
                 ) {
-                    LocalPane(
-                        path = state.localPath,
-                        entries = state.localEntries,
-                        onUp = viewModel::navigateLocalUp,
-                        onOpenDir = { viewModel.navigateLocal(it.file) },
-                        onUpload = viewModel::enqueueUpload,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .border(1.dp, MaterialTheme.colorScheme.outline),
-                    )
+                    if (maxWidth >= 600.dp) {
+                        Row(modifier = Modifier.fillMaxSize()) {
+                            LocalPane(
+                                path = state.localPath,
+                                entries = state.localEntries,
+                                onUp = viewModel::navigateLocalUp,
+                                onOpenDir = { viewModel.navigateLocal(it.file) },
+                                onUpload = viewModel::enqueueUpload,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .border(1.dp, MaterialTheme.colorScheme.outline),
+                            )
 
-                    RemotePane(
-                        path = state.remotePath,
-                        entries = state.remoteEntries,
-                        isLoading = state.isLoadingRemote,
-                        onUp = viewModel::navigateRemoteUp,
-                        onOpenDir = { viewModel.navigateRemote(it.path) },
-                        onDownload = viewModel::enqueueDownload,
-                        onEdit = viewModel::openRemoteEditor,
-                        onRename = { renameTarget = it },
-                        onChmod = { chmodTarget = it },
-                        onDelete = viewModel::deleteRemote,
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxHeight()
-                            .border(1.dp, MaterialTheme.colorScheme.outline),
-                    )
+                            RemotePane(
+                                path = state.remotePath,
+                                entries = state.remoteEntries,
+                                isLoading = state.isLoadingRemote,
+                                onUp = viewModel::navigateRemoteUp,
+                                onOpenDir = { viewModel.navigateRemote(it.path) },
+                                onDownload = viewModel::enqueueDownload,
+                                onEdit = viewModel::openRemoteEditor,
+                                onRename = { renameTarget = it },
+                                onChmod = { chmodTarget = it },
+                                onDelete = viewModel::deleteRemote,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fillMaxHeight()
+                                    .border(1.dp, MaterialTheme.colorScheme.outline),
+                            )
+                        }
+                    } else {
+                        Column(modifier = Modifier.fillMaxSize()) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MaterialTheme.colorScheme.surface)
+                                    .padding(horizontal = 12.dp, vertical = 6.dp),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Surface(
+                                    color = if (activeMobilePane == "remote") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { activeMobilePane = "remote" },
+                                ) {
+                                    Text(
+                                        text = "Remote",
+                                        color = if (activeMobilePane == "remote") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                                    )
+                                }
+                                Surface(
+                                    color = if (activeMobilePane == "local") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clickable { activeMobilePane = "local" },
+                                ) {
+                                    Text(
+                                        text = "Local",
+                                        color = if (activeMobilePane == "local") MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(vertical = 8.dp, horizontal = 12.dp),
+                                    )
+                                }
+                            }
+                            if (activeMobilePane == "remote") {
+                                RemotePane(
+                                    path = state.remotePath,
+                                    entries = state.remoteEntries,
+                                    isLoading = state.isLoadingRemote,
+                                    onUp = viewModel::navigateRemoteUp,
+                                    onOpenDir = { viewModel.navigateRemote(it.path) },
+                                    onDownload = viewModel::enqueueDownload,
+                                    onEdit = viewModel::openRemoteEditor,
+                                    onRename = { renameTarget = it },
+                                    onChmod = { chmodTarget = it },
+                                    onDelete = viewModel::deleteRemote,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                LocalPane(
+                                    path = state.localPath,
+                                    entries = state.localEntries,
+                                    onUp = viewModel::navigateLocalUp,
+                                    onOpenDir = { viewModel.navigateLocal(it.file) },
+                                    onUpload = viewModel::enqueueUpload,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            }
+                        }
+                    }
                 }
             }
 

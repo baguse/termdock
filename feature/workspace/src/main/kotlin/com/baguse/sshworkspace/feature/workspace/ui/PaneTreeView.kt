@@ -1,5 +1,7 @@
 package com.baguse.sshworkspace.feature.workspace.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -9,6 +11,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -17,10 +20,19 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -33,6 +45,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.domain.workspace.PaneNode
@@ -255,11 +268,10 @@ private fun TerminalPaneCard(
     onViewLogsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val borderColor = if (isFocused) {
-        MaterialTheme.colorScheme.primary
-    } else {
-        MaterialTheme.colorScheme.outline
-    }
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        label = "paneBorder",
+    )
     val adapter = remember(pane.paneId) { coordinator.getOrCreateTerminal(pane.paneId) }
     val stableOnFocus = remember(pane.paneId, onFocus) { { onFocus() } }
 
@@ -273,7 +285,7 @@ private fun TerminalPaneCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -288,6 +300,12 @@ private fun TerminalPaneCard(
                         .clip(CircleShape)
                         .background(statusColor(connectionState)),
                 )
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
                 Text(
                     text = pane.title,
                     style = MaterialTheme.typography.labelMedium,
@@ -295,28 +313,37 @@ private fun TerminalPaneCard(
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 if (connectionState is PaneConnectionState.Connected) {
-                    Text(
-                        text = "Disc",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onDisconnectClick),
+                    Icon(
+                        imageVector = Icons.Rounded.LinkOff,
+                        contentDescription = "Disconnect",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDisconnectClick),
                     )
                 } else {
-                    Text(
-                        text = "Conn",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.clickable(onClick = onConnectClick),
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = "Connect",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onConnectClick),
                     )
                 }
                 if (canClose) {
-                    Text(
-                        text = "×",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.clickable(onClick = onCloseClick),
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close pane",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onCloseClick),
                     )
                 }
             }
@@ -332,49 +359,74 @@ private fun TerminalPaneCard(
             )
 
             if (connectionState !is PaneConnectionState.Connected) {
-                Column(
+                Box(
                     modifier = Modifier
                         .fillMaxSize()
-                        .background(Color(0xCC0D1117))
-                        .padding(12.dp),
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
-                    when (connectionState) {
-                        is PaneConnectionState.Connecting -> {
-                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                            Text(
-                                text = "Connecting...",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(top = 8.dp),
-                            )
-                        }
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            when (connectionState) {
+                                is PaneConnectionState.Connecting -> {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                    Text(
+                                        text = "Connecting to ${pane.title}...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
 
-                        is PaneConnectionState.Failed -> {
-                            Text(
-                                text = connectionState.message,
-                                color = MaterialTheme.colorScheme.error,
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(bottom = 8.dp),
-                            )
-                            Button(onClick = onConnectClick) {
-                                Text("Retry / Select Server")
-                            }
-                            OutlinedButton(
-                                onClick = onViewLogsClick,
-                                modifier = Modifier.padding(top = 6.dp),
-                            ) {
-                                Text("View Connection Log")
+                                is PaneConnectionState.Failed -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                    Text(
+                                        text = connectionState.message,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Button(onClick = onConnectClick) {
+                                        Text("Retry / Select Server")
+                                    }
+                                    OutlinedButton(onClick = onViewLogsClick) {
+                                        Text("View Connection Log")
+                                    }
+                                }
+
+                                is PaneConnectionState.Disconnected -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Terminal,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                    Text(
+                                        text = "Ready to connect",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Button(onClick = onConnectClick) {
+                                        Text("Connect Server")
+                                    }
+                                }
+
+                                is PaneConnectionState.Connected -> Unit
                             }
                         }
-
-                        is PaneConnectionState.Disconnected -> {
-                            OutlinedButton(onClick = onConnectClick) {
-                                Text("Connect Server")
-                            }
-                        }
-
-                        is PaneConnectionState.Connected -> Unit
                     }
                 }
             }
