@@ -6,7 +6,9 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import id.my.baguse.termdock.core.common.TerminalColorTheme
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -18,16 +20,20 @@ data class AppPreferences(
     val fontSizeSp: Float = 13f,
     val darkTheme: Boolean = true,
     val biometricLockEnabled: Boolean = false,
+    val terminalThemeId: String = TerminalColorTheme.DEFAULT_DARK.id,
 )
 
 class TerminalPreferencesRepository(
     private val context: Context,
 ) {
     val preferences: Flow<AppPreferences> = context.terminalSettingsDataStore.data.map { prefs ->
+        val dark = prefs[KEY_DARK_THEME] ?: true
         AppPreferences(
             fontSizeSp = (prefs[KEY_FONT_SIZE_SP] ?: 13f).coerceIn(10f, 22f),
-            darkTheme = prefs[KEY_DARK_THEME] ?: true,
+            darkTheme = dark,
             biometricLockEnabled = prefs[KEY_BIOMETRIC_LOCK] ?: false,
+            terminalThemeId = prefs[KEY_TERMINAL_THEME]
+                ?: if (dark) TerminalColorTheme.DEFAULT_DARK.id else TerminalColorTheme.GITHUB_LIGHT.id,
         )
     }
 
@@ -49,9 +55,16 @@ class TerminalPreferencesRepository(
         }
     }
 
+    suspend fun setTerminalThemeId(themeId: String) {
+        context.terminalSettingsDataStore.edit { prefs ->
+            prefs[KEY_TERMINAL_THEME] = themeId
+        }
+    }
+
     private companion object {
         val KEY_FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
         val KEY_DARK_THEME = booleanPreferencesKey("dark_theme")
         val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock_enabled")
+        val KEY_TERMINAL_THEME = stringPreferencesKey("terminal_theme_id")
     }
 }

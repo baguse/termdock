@@ -54,6 +54,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -90,6 +91,8 @@ fun WorkspaceScreen(
     viewModel: WorkspaceViewModel,
     fontSizeSp: Float = 13f,
     darkTheme: Boolean = true,
+    terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
+    terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
     onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
 ) {
@@ -389,6 +392,8 @@ fun WorkspaceScreen(
                         canClosePane = paneCount > 1,
                         fontSizeSp = fontSizeSp,
                         darkTheme = darkTheme,
+                        terminalBgColor = terminalBgColor,
+                        terminalFgColor = terminalFgColor,
                         onFocusPane = viewModel::focusPane,
                         onResizeSplit = viewModel::updateSplitRatio,
                         onConnectClick = viewModel::openServerPicker,

@@ -32,9 +32,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.core.designsystem.SshWorkspaceTheme
 import id.my.baguse.termdock.feature.home.HomeViewModel
 import id.my.baguse.termdock.feature.home.ui.HomeScreen
@@ -192,14 +194,19 @@ class MainActivity : FragmentActivity() {
                             onBack = { destination = AppDestination.HOME },
                         )
 
-                        AppDestination.WORKSPACE -> WorkspaceScreen(
-                            edition = BuildConfig.FLAVOR,
-                            viewModel = workspaceViewModel,
-                            fontSizeSp = prefs.fontSizeSp,
-                            darkTheme = prefs.darkTheme,
-                            onOpenHome = { destination = AppDestination.HOME },
-                            onOpenFiles = { destination = AppDestination.FILES },
-                        )
+                        AppDestination.WORKSPACE -> {
+                            val termTheme = TerminalColorTheme.fromId(prefs.terminalThemeId, prefs.darkTheme)
+                            WorkspaceScreen(
+                                edition = BuildConfig.FLAVOR,
+                                viewModel = workspaceViewModel,
+                                fontSizeSp = prefs.fontSizeSp,
+                                darkTheme = prefs.darkTheme,
+                                terminalBgColor = Color(termTheme.backgroundArgb),
+                                terminalFgColor = Color(termTheme.foregroundArgb),
+                                onOpenHome = { destination = AppDestination.HOME },
+                                onOpenFiles = { destination = AppDestination.FILES },
+                            )
+                        }
                     }
                 }
             }

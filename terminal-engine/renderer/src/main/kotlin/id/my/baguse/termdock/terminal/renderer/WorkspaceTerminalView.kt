@@ -20,6 +20,8 @@ fun WorkspaceTerminalView(
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 13f,
     darkTheme: Boolean = true,
+    backgroundColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
+    foregroundColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
     isConnected: Boolean = false,
     keyboardEnabled: Boolean = true,
     showSoftKeyboard: Boolean = true,
@@ -31,13 +33,13 @@ fun WorkspaceTerminalView(
             runCatching { focusRequester.requestFocus() }
         }
     }
-    key(fontSizeSp) {
+    key(fontSizeSp, backgroundColor, foregroundColor) {
         Terminal(
             terminalEmulator = adapter.termlib,
             modifier = modifier.fillMaxSize(),
             initialFontSize = fontSizeSp.sp,
-            backgroundColor = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
-            foregroundColor = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+            backgroundColor = backgroundColor,
+            foregroundColor = foregroundColor,
             keyboardEnabled = keyboardEnabled,
             showSoftKeyboard = showSoftKeyboard,
             focusRequester = focusRequester,

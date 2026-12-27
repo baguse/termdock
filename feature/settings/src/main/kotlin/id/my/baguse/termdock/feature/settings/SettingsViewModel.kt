@@ -80,6 +80,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setBiometricLockEnabled(enabled) }
     }
 
+    fun setTerminalThemeId(themeId: String) {
+        viewModelScope.launch { preferencesRepository.setTerminalThemeId(themeId) }
+    }
+
     fun generateKey(name: String, algorithm: GeneratedKeyAlgorithm) {
         if (generating.value) return
         viewModelScope.launch {
