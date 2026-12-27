@@ -3,7 +3,9 @@ package id.my.baguse.termdock.terminal.renderer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.key
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.sp
 import org.connectbot.terminal.Terminal
@@ -21,6 +23,7 @@ fun WorkspaceTerminalView(
     showSoftKeyboard: Boolean = true,
     onTerminalTap: () -> Unit = {},
 ) {
+    val focusRequester = remember { FocusRequester() }
     key(fontSizeSp) {
         Terminal(
             terminalEmulator = adapter.termlib,
@@ -30,7 +33,11 @@ fun WorkspaceTerminalView(
             foregroundColor = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
             keyboardEnabled = keyboardEnabled,
             showSoftKeyboard = showSoftKeyboard,
-            onTerminalTap = onTerminalTap,
+            focusRequester = focusRequester,
+            onTerminalTap = {
+                runCatching { focusRequester.requestFocus() }
+                onTerminalTap()
+            },
         )
     }
 }

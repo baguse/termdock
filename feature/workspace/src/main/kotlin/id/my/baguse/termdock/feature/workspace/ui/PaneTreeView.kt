@@ -287,13 +287,13 @@ private fun TerminalPaneCard(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .border(width = if (isFocused) 1.5.dp else 1.dp, color = borderColor)
-            .clickable(onClick = onFocus),
+            .border(width = if (isFocused) 1.5.dp else 1.dp, color = borderColor),
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(MaterialTheme.colorScheme.surface)
+                .clickable(onClick = onFocus)
                 .padding(horizontal = 10.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,

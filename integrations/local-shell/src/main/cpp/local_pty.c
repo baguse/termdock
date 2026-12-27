@@ -4,6 +4,7 @@
 #include <pty.h>
 #include <signal.h>
 #include <stdlib.h>
+#include <string.h>
 #include <sys/ioctl.h>
 #include <sys/wait.h>
 #include <termios.h>
@@ -24,8 +25,25 @@ Java_id_my_baguse_termdock_integrations_localshell_LocalPtyNative_spawnShell(
     ws.ws_xpixel = 0;
     ws.ws_ypixel = 0;
 
+    struct termios tio;
+    memset(&tio, 0, sizeof(tio));
+    tio.c_iflag = ICRNL | IXON;
+#ifdef IUTF8
+    tio.c_iflag |= IUTF8;
+#endif
+    tio.c_oflag = OPOST | ONLCR;
+    tio.c_cflag = B38400 | CS8 | CREAD | CLOCAL;
+    tio.c_lflag = ISIG | ICANON | ECHO | ECHOE | ECHOK;
+    tio.c_cc[VINTR] = 3;
+    tio.c_cc[VQUIT] = 28;
+    tio.c_cc[VERASE] = 127;
+    tio.c_cc[VKILL] = 21;
+    tio.c_cc[VEOF] = 4;
+    tio.c_cc[VMIN] = 1;
+    tio.c_cc[VTIME] = 0;
+
     int master_fd = -1;
-    pid_t pid = forkpty(&master_fd, NULL, NULL, &ws);
+    pid_t pid = forkpty(&master_fd, NULL, &tio, &ws);
     if (pid < 0) {
         (*env)->ReleaseStringUTFChars(env, home_dir, home_c);
         return NULL;
