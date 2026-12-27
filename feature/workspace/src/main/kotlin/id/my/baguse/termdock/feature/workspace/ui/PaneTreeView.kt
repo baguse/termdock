@@ -6,8 +6,10 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -144,8 +146,12 @@ private fun SplitPaneContainer(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
-    val committedRatio = split.safeRatio
-    var dragRatio by remember(split.splitId, committedRatio) { mutableFloatStateOf(committedRatio) }
+    val persistedRatio = split.safeRatio
+    var committedRatio by remember(split.splitId) { mutableFloatStateOf(persistedRatio) }
+    LaunchedEffect(persistedRatio) {
+        committedRatio = persistedRatio
+    }
+    val dragRatio = remember(split.splitId) { mutableFloatStateOf(committedRatio) }
     var isDragging by remember(split.splitId) { mutableStateOf(false) }
 
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
@@ -178,24 +184,27 @@ private fun SplitPaneContainer(
                     isHorizontalSplit = true,
                     totalSizePx = totalSizePx,
                     onDragStart = {
-                        dragRatio = committedRatio
+                        dragRatio.floatValue = committedRatio
                         isDragging = true
                     },
                     onDragDelta = { deltaPx ->
-                        dragRatio = (dragRatio + deltaPx / totalSizePx)
+                        dragRatio.floatValue = (dragRatio.floatValue + deltaPx / totalSizePx)
                             .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
                     },
                     onDragFinished = {
+                        val target = dragRatio.floatValue
                         isDragging = false
-                        onResizeSplit(split.splitId, dragRatio)
+                        committedRatio = target
+                        onResizeSplit(split.splitId, target)
                     },
                     onDragCancelled = {
                         isDragging = false
-                        dragRatio = committedRatio
+                        dragRatio.floatValue = committedRatio
                     },
                     onDoubleTapReset = {
                         isDragging = false
-                        dragRatio = 0.5f
+                        dragRatio.floatValue = 0.5f
+                        committedRatio = 0.5f
                         onResizeSplit(split.splitId, 0.5f)
                     },
                 )
@@ -244,24 +253,27 @@ private fun SplitPaneContainer(
                     isHorizontalSplit = false,
                     totalSizePx = totalSizePx,
                     onDragStart = {
-                        dragRatio = committedRatio
+                        dragRatio.floatValue = committedRatio
                         isDragging = true
                     },
                     onDragDelta = { deltaPx ->
-                        dragRatio = (dragRatio + deltaPx / totalSizePx)
+                        dragRatio.floatValue = (dragRatio.floatValue + deltaPx / totalSizePx)
                             .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
                     },
                     onDragFinished = {
+                        val target = dragRatio.floatValue
                         isDragging = false
-                        onResizeSplit(split.splitId, dragRatio)
+                        committedRatio = target
+                        onResizeSplit(split.splitId, target)
                     },
                     onDragCancelled = {
                         isDragging = false
-                        dragRatio = committedRatio
+                        dragRatio.floatValue = committedRatio
                     },
                     onDoubleTapReset = {
                         isDragging = false
-                        dragRatio = 0.5f
+                        dragRatio.floatValue = 0.5f
+                        committedRatio = 0.5f
                         onResizeSplit(split.splitId, 0.5f)
                     },
                 )
@@ -288,11 +300,10 @@ private fun SplitPaneContainer(
         }
 
         if (isDragging) {
-            val offsetPx = (dragRatio * totalSizePx).roundToInt()
             if (split.direction == SplitDirection.HORIZONTAL) {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(x = offsetPx - 2, y = 0) }
+                        .offset { IntOffset(x = (dragRatio.floatValue * totalSizePx).roundToInt() - 2, y = 0) }
                         .width(4.dp)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.primary),
@@ -300,7 +311,7 @@ private fun SplitPaneContainer(
             } else {
                 Box(
                     modifier = Modifier
-                        .offset { IntOffset(x = 0, y = offsetPx - 2) }
+                        .offset { IntOffset(x = 0, y = (dragRatio.floatValue * totalSizePx).roundToInt() - 2) }
                         .height(4.dp)
                         .fillMaxWidth()
                         .background(MaterialTheme.colorScheme.primary),
@@ -544,14 +555,9 @@ private fun SplitResizeHandle(
     onDoubleTapReset: () -> Unit,
 ) {
     var dragging by remember { mutableStateOf(false) }
-    val pillColor by animateColorAsState(
-        targetValue = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-        label = "resizePill",
-    )
-    val trackColor by animateColorAsState(
-        targetValue = if (dragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
-        label = "resizeTrack",
-    )
+    var lastTapUptimeMs by remember { mutableStateOf(0L) }
+    val pillColor = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+    val trackColor = if (dragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
 
     Box(
         modifier = (if (isHorizontalSplit) {
@@ -561,25 +567,38 @@ private fun SplitResizeHandle(
         })
             .background(trackColor)
             .pointerInput(isHorizontalSplit, totalSizePx) {
-                detectTapGestures(onDoubleTap = { onDoubleTapReset() })
-            }
-            .pointerInput(isHorizontalSplit, totalSizePx) {
-                detectDragGestures(
-                    onDragStart = {
-                        dragging = true
-                        onDragStart()
-                    },
-                    onDragEnd = {
-                        dragging = false
-                        onDragFinished()
-                    },
-                    onDragCancel = {
-                        dragging = false
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    down.consume()
+                    dragging = true
+                    onDragStart()
+                    var moved = false
+                    val completed = drag(down.id) { change ->
+                        val delta = change.positionChange()
+                        val axisDelta = if (isHorizontalSplit) delta.x else delta.y
+                        if (axisDelta != 0f) {
+                            moved = true
+                            onDragDelta(axisDelta)
+                        }
+                        change.consume()
+                    }
+                    dragging = false
+                    if (completed) {
+                        if (!moved) {
+                            val now = down.uptimeMillis
+                            if (now - lastTapUptimeMs in 1..300L) {
+                                lastTapUptimeMs = 0L
+                                onDoubleTapReset()
+                                return@awaitEachGesture
+                            }
+                            lastTapUptimeMs = now
+                            onDragCancelled()
+                        } else {
+                            onDragFinished()
+                        }
+                    } else {
                         onDragCancelled()
-                    },
-                ) { change, dragAmount ->
-                    change.consume()
-                    onDragDelta(if (isHorizontalSplit) dragAmount.x else dragAmount.y)
+                    }
                 }
             },
         contentAlignment = Alignment.Center,
