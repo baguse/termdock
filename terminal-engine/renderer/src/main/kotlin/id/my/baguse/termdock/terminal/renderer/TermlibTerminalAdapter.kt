@@ -39,7 +39,8 @@ class TermlibTerminalAdapter(
         initialRows = initialDimensions.rows,
         initialCols = initialDimensions.columns,
         onKeyboardInput = { bytes ->
-            _outgoingBytes.tryEmit(bytes)
+            val emitted = _outgoingBytes.tryEmit(bytes)
+            android.util.Log.d("TermdockIO", "onKeyboardInput len=${bytes.size} emitted=$emitted")
         },
         onResize = { newDims ->
             _resizedDimensions.value = TerminalDimensions(

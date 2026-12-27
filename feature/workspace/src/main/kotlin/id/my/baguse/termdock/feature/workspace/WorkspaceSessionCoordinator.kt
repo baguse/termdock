@@ -381,7 +381,9 @@ class WorkspaceSessionCoordinator(
                     runCatching {
                         targetShell.stdin.write(payload)
                         targetShell.stdin.flush()
+                        android.util.Log.d("TermdockIO", "SSH stdin wrote ${payload.size}B pane=$paneId")
                     }.onFailure { e ->
+                        android.util.Log.e("TermdockIO", "SSH stdin write failed pane=$paneId", e)
                         ConnectionLogBuffer.log("Terminal", "SSH stdin write failed: ${e.message}")
                     }
                 }
