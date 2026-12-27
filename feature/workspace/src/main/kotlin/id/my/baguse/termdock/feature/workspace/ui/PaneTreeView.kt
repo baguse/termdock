@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -168,21 +169,18 @@ private fun SplitPaneContainer(
                         .weight(liveRatio)
                         .fillMaxHeight(),
                 )
-                Box(
-                    modifier = Modifier
-                        .width(6.dp)
-                        .fillMaxHeight()
-                        .background(MaterialTheme.colorScheme.outline)
-                        .pointerInput(split.splitId, totalSizePx) {
-                            detectDragGestures(
-                                onDragEnd = { onResizeSplit(split.splitId, liveRatio) },
-                                onDragCancel = { onResizeSplit(split.splitId, liveRatio) },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                liveRatio = (liveRatio + dragAmount.x / totalSizePx)
-                                    .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
-                            }
-                        },
+                SplitResizeHandle(
+                    isHorizontalSplit = true,
+                    totalSizePx = totalSizePx,
+                    onDragDelta = { deltaPx ->
+                        liveRatio = (liveRatio + deltaPx / totalSizePx)
+                            .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                    },
+                    onDragFinished = { onResizeSplit(split.splitId, liveRatio) },
+                    onDoubleTapReset = {
+                        liveRatio = 0.5f
+                        onResizeSplit(split.splitId, 0.5f)
+                    },
                 )
                 PaneTreeView(
                     node = split.second,
@@ -225,21 +223,18 @@ private fun SplitPaneContainer(
                         .weight(liveRatio)
                         .fillMaxWidth(),
                 )
-                Box(
-                    modifier = Modifier
-                        .height(6.dp)
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.outline)
-                        .pointerInput(split.splitId, totalSizePx) {
-                            detectDragGestures(
-                                onDragEnd = { onResizeSplit(split.splitId, liveRatio) },
-                                onDragCancel = { onResizeSplit(split.splitId, liveRatio) },
-                            ) { change, dragAmount ->
-                                change.consume()
-                                liveRatio = (liveRatio + dragAmount.y / totalSizePx)
-                                    .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
-                            }
-                        },
+                SplitResizeHandle(
+                    isHorizontalSplit = false,
+                    totalSizePx = totalSizePx,
+                    onDragDelta = { deltaPx ->
+                        liveRatio = (liveRatio + deltaPx / totalSizePx)
+                            .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                    },
+                    onDragFinished = { onResizeSplit(split.splitId, liveRatio) },
+                    onDoubleTapReset = {
+                        liveRatio = 0.5f
+                        onResizeSplit(split.splitId, 0.5f)
+                    },
                 )
                 PaneTreeView(
                     node = split.second,
@@ -485,6 +480,64 @@ private fun TerminalPaneCard(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun SplitResizeHandle(
+    isHorizontalSplit: Boolean,
+    totalSizePx: Float,
+    onDragDelta: (Float) -> Unit,
+    onDragFinished: () -> Unit,
+    onDoubleTapReset: () -> Unit,
+) {
+    var dragging by remember { mutableStateOf(false) }
+    val pillColor by animateColorAsState(
+        targetValue = if (dragging) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
+        label = "resizePill",
+    )
+    val trackColor by animateColorAsState(
+        targetValue = if (dragging) MaterialTheme.colorScheme.primary.copy(alpha = 0.16f) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+        label = "resizeTrack",
+    )
+
+    Box(
+        modifier = (if (isHorizontalSplit) {
+            Modifier.width(18.dp).fillMaxHeight()
+        } else {
+            Modifier.height(18.dp).fillMaxWidth()
+        })
+            .background(trackColor)
+            .pointerInput(isHorizontalSplit, totalSizePx) {
+                detectTapGestures(onDoubleTap = { onDoubleTapReset() })
+            }
+            .pointerInput(isHorizontalSplit, totalSizePx) {
+                detectDragGestures(
+                    onDragStart = { dragging = true },
+                    onDragEnd = {
+                        dragging = false
+                        onDragFinished()
+                    },
+                    onDragCancel = {
+                        dragging = false
+                        onDragFinished()
+                    },
+                ) { change, dragAmount ->
+                    change.consume()
+                    onDragDelta(if (isHorizontalSplit) dragAmount.x else dragAmount.y)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = (if (isHorizontalSplit) {
+                Modifier.width(4.dp).height(40.dp)
+            } else {
+                Modifier.width(40.dp).height(4.dp)
+            })
+                .clip(RoundedCornerShape(2.dp))
+                .background(pillColor),
+        )
     }
 }
 
