@@ -447,9 +447,15 @@ class WorkspaceViewModel(
                 )
             }
             val warningCount = result.globalWarnings.size + result.hosts.sumOf { it.warnings.size }
+            val identityFiles = result.hosts.mapNotNull { it.identityFile }.distinct()
+            val keyHint = if (identityFiles.isNotEmpty()) {
+                " Referenced keys: ${identityFiles.joinToString()} (import via + Import Private Key)."
+            } else {
+                ""
+            }
             localUi.update {
                 it.copy(
-                    importStatusMessage = "Imported ${result.hosts.size} host(s) with $warningCount warning(s).",
+                    importStatusMessage = "Imported ${result.hosts.size} host(s) with $warningCount warning(s).$keyHint",
                 )
             }
         }

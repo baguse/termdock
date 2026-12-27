@@ -1,5 +1,6 @@
 package com.baguse.sshworkspace.feature.workspace.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -17,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -37,6 +39,7 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -47,6 +50,8 @@ import com.baguse.sshworkspace.domain.workspace.CommandSnippet
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
+import com.baguse.sshworkspace.feature.workspace.OpenSshDocumentContract
+import com.baguse.sshworkspace.feature.workspace.TermuxDetector
 import com.baguse.sshworkspace.feature.workspace.WorkspaceViewModel
 import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.terminal.api.TerminalKey
@@ -483,6 +488,45 @@ private fun ServerPickerDialog(
     var showConfigImport by remember { mutableStateOf(false) }
     var sshConfigText by remember { mutableStateOf("") }
 
+    val context = LocalContext.current
+    val termuxStatus = remember(context) { TermuxDetector.detect(context) }
+    val termuxInitialUri = remember(termuxStatus) {
+        if (termuxStatus.hasDocumentsProvider) {
+            runCatching { TermuxDetector.buildTermuxSshInitialUri() }.getOrNull()
+        } else {
+            null
+        }
+    }
+
+    val pickConfigLauncher = rememberLauncherForActivityResult(
+        contract = OpenSshDocumentContract(termuxInitialUri),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { text ->
+                sshConfigText = text
+                onImportConfig(text)
+                showConfigImport = false
+            }
+        }
+    }
+
+    val pickKeyLauncher = rememberLauncherForActivityResult(
+        contract = OpenSshDocumentContract(termuxInitialUri),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+            }.getOrNull()?.let { pem ->
+                keyPem = pem
+                if (keyName.isBlank()) {
+                    keyName = uri.lastPathSegment?.substringAfterLast('/') ?: "Termux Key"
+                }
+            }
+        }
+    }
+
     val selectedKey = sshKeys.firstOrNull { it.id == selectedKeyId } ?: sshKeys.firstOrNull()
 
     AlertDialog(
@@ -523,10 +567,30 @@ private fun ServerPickerDialog(
                 }
 
                 if (showConfigImport) {
+                    if (termuxStatus.isTermuxInstalled) {
+                        Text(
+                            text = if (termuxStatus.hasDocumentsProvider) {
+                                "Termux detected: select Termux in the file picker to open ~/.ssh/config."
+                            } else {
+                                "Termux detected: grant/open Termux files via the system file picker or paste below."
+                            },
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.secondary,
+                        )
+                    }
+                    OutlinedButton(
+                        onClick = { pickConfigLauncher.launch(arrayOf("*/*")) },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            if (termuxStatus.isTermuxInstalled) "Pick ~/.ssh/config from Termux / Files"
+                            else "Pick ~/.ssh/config File",
+                        )
+                    }
                     OutlinedTextField(
                         value = sshConfigText,
                         onValueChange = { sshConfigText = it },
-                        label = { Text("Paste ~/.ssh/config") },
+                        label = { Text("Or paste ~/.ssh/config") },
                         minLines = 3,
                         maxLines = 6,
                         modifier = Modifier.fillMaxWidth(),
@@ -647,6 +711,15 @@ private fun ServerPickerDialog(
                         Text(if (showKeyImport) "Hide Key Import" else "+ Import Private Key")
                     }
                     if (showKeyImport) {
+                        OutlinedButton(
+                            onClick = { pickKeyLauncher.launch(arrayOf("*/*")) },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text(
+                                if (termuxStatus.isTermuxInstalled) "Pick Key File from Termux / Files"
+                                else "Pick Key File",
+                            )
+                        }
                         OutlinedTextField(
                             value = keyName,
                             onValueChange = { keyName = it },

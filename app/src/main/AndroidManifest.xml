@@ -3,6 +3,10 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
+
     <application
         android:name=".SshWorkspaceApp"
         android:allowBackup="false"

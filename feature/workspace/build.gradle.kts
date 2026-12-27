@@ -33,6 +33,7 @@ dependencies {
     implementation(project(":terminal-engine:renderer"))
 
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.koin.android)
     implementation(libs.koin.androidx.compose)
