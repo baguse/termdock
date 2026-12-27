@@ -41,6 +41,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -368,6 +369,8 @@ private fun TerminalPaneCard(
         label = "paneBorder",
     )
     val adapter = remember(pane.paneId) { coordinator.getOrCreateTerminal(pane.paneId) }
+    val paneMetaMap by coordinator.paneMeta.collectAsState()
+    val meta = paneMetaMap[pane.paneId]
     val stableOnFocus = remember(pane.paneId, onFocus) { { onFocus() } }
 
     Column(
@@ -407,6 +410,24 @@ private fun TerminalPaneCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (connectionState is PaneConnectionState.Connected && meta != null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(4.dp),
+                    ) {
+                        val badge = if (meta.connectLatencyMs != null) {
+                            "${meta.transportLabel} · ${meta.connectLatencyMs}ms"
+                        } else {
+                            meta.transportLabel
+                        }
+                        Text(
+                            text = badge,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelSmall,
+                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                        )
+                    }
+                }
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(10.dp),

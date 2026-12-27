@@ -7,6 +7,7 @@ import id.my.baguse.termdock.core.common.AppDispatchers
 import id.my.baguse.termdock.core.common.ConnectionLogBuffer
 import id.my.baguse.termdock.core.common.SshException
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
+import id.my.baguse.termdock.domain.connection.TransportConfig
 import id.my.baguse.termdock.integrations.localshell.LocalPtySession
 import id.my.baguse.termdock.ssh.api.ActivePortForward
 import id.my.baguse.termdock.ssh.api.PtyConfig
@@ -38,6 +39,11 @@ sealed interface PaneConnectionState {
     data object Connected : PaneConnectionState
     data class Failed(val message: String) : PaneConnectionState
 }
+
+data class PaneConnectionMeta(
+    val transportLabel: String,
+    val connectLatencyMs: Long? = null,
+)
 
 /**
  * Owns active SSH sessions and terminal emulators per pane independently of Compose UI lifecycles.
@@ -135,6 +141,9 @@ class WorkspaceSessionCoordinator(
     private val _activeForwards = MutableStateFlow<Map<String, List<ActivePortForward>>>(emptyMap())
     val activeForwards: StateFlow<Map<String, List<ActivePortForward>>> = _activeForwards.asStateFlow()
 
+    private val _paneMeta = MutableStateFlow<Map<String, PaneConnectionMeta>>(emptyMap())
+    val paneMeta: StateFlow<Map<String, PaneConnectionMeta>> = _paneMeta.asStateFlow()
+
     @Volatile
     private var ctrlOneShotForPane: String? = null
 
@@ -176,12 +185,17 @@ class WorkspaceSessionCoordinator(
         runtime.connectJob = scope.launch {
             try {
                 cleanupRuntimeIo(runtime)
+                val startNs = System.nanoTime()
                 val session = sessionManager.connectWithProfile(profile)
                 val dims = runtime.adapter.dimensions
                 val shell = session.openShell(PtyConfig(columns = dims.columns, rows = dims.rows))
+                val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                 runtime.session = session
                 runtime.shell = shell
                 startIoPump(paneId, runtime, shell)
+                _paneMeta.update {
+                    it + (paneId to PaneConnectionMeta(transportLabelFor(profile), latencyMs))
+                }
                 updatePaneState(paneId, PaneConnectionState.Connected)
             } catch (_: kotlinx.coroutines.CancellationException) {
                 cleanupRuntimeIo(runtime)
@@ -219,10 +233,15 @@ class WorkspaceSessionCoordinator(
         scope.launch(dispatchers.io) {
             try {
                 cleanupRuntimeIo(runtime)
+                val startNs = System.nanoTime()
                 val dims = runtime.adapter.dimensions
                 val pty = LocalPtySession.start(homeDir, dims.columns, dims.rows)
+                val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
                 runtime.localPty = pty
                 startLocalIoPump(paneId, runtime, pty)
+                _paneMeta.update {
+                    it + (paneId to PaneConnectionMeta("PTY", latencyMs))
+                }
                 updatePaneState(paneId, PaneConnectionState.Connected)
             } catch (e: Exception) {
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Local shell failed"))
@@ -465,6 +484,21 @@ class WorkspaceSessionCoordinator(
     }
 
     private fun updatePaneState(paneId: String, state: PaneConnectionState) {
+        if (state !is PaneConnectionState.Connected) {
+            _paneMeta.update { it - paneId }
+        }
         _paneStates.update { it + (paneId to state) }
+    }
+
+    private fun transportLabelFor(profile: SshConnectionProfile): String = when (profile.transport) {
+        is TransportConfig.Cloudflared -> "CF"
+        is TransportConfig.JumpHost -> "Jump"
+        is TransportConfig.Socks5 -> "SOCKS5"
+        is TransportConfig.HttpConnect -> "HTTP"
+        is TransportConfig.Direct -> if (profile.hostname == "127.0.0.1" || profile.hostname == "localhost") {
+            "Termux"
+        } else {
+            "SSH"
+        }
     }
 }
