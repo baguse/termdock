@@ -26,6 +26,7 @@ dependencies {
     implementation(project(":core:design-system"))
     implementation(project(":domain:connection"))
     implementation(project(":domain:workspace"))
+    implementation(project(":ssh:api"))
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

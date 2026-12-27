@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,8 @@ import com.baguse.sshworkspace.domain.connection.ServerGroup
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.workspace.Workspace
 import com.baguse.sshworkspace.feature.home.HomeViewModel
+import com.baguse.sshworkspace.feature.home.MultiExecResult
+import com.baguse.sshworkspace.feature.home.MultiExecStatus
 import com.baguse.sshworkspace.feature.home.ServerFilter
 
 @Composable
@@ -47,6 +50,7 @@ fun HomeScreen(
     val state by viewModel.uiState.collectAsState()
     var showNewWorkspace by remember { mutableStateOf(false) }
     var showNewGroup by remember { mutableStateOf(false) }
+    var showMultiExec by remember { mutableStateOf(false) }
     var groupAssignTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
 
     if (showNewWorkspace) {
@@ -85,6 +89,17 @@ fun HomeScreen(
         )
     }
 
+    if (showMultiExec) {
+        MultiExecDialog(
+            servers = state.allServers,
+            results = state.multiExecResults,
+            isRunning = state.isMultiExecRunning,
+            onRun = viewModel::runMultiServerCommand,
+            onCancel = viewModel::cancelMultiExec,
+            onDismiss = { showMultiExec = false },
+        )
+    }
+
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
             modifier = Modifier
@@ -104,6 +119,7 @@ fun HomeScreen(
                     state.workspaces.firstOrNull()?.let { ws ->
                         HomeChip("Workspace") { onOpenWorkspace(ws.id) }
                     }
+                    HomeChip("Multi-Exec") { showMultiExec = true }
                     HomeChip("Files", onOpenFiles)
                     HomeChip("Settings", onOpenSettings)
                 }
@@ -378,6 +394,88 @@ private fun FilterChip(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
         )
     }
+}
+
+@Composable
+private fun MultiExecDialog(
+    servers: List<SshConnectionProfile>,
+    results: List<MultiExecResult>,
+    isRunning: Boolean,
+    onRun: (Set<String>, String) -> Unit,
+    onCancel: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var selectedIds by remember { mutableStateOf(emptySet<String>()) }
+    var command by remember { mutableStateOf("") }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Multi-Server Execution") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text("Select target servers:", style = MaterialTheme.typography.titleMedium)
+                servers.forEach { server ->
+                    val selected = server.id in selectedIds
+                    FilterChip(
+                        label = "${if (selected) "[✓] " else ""}${server.name} (${server.hostname})",
+                        selected = selected,
+                        onClick = {
+                            selectedIds = if (selected) selectedIds - server.id else selectedIds + server.id
+                        },
+                    )
+                }
+                OutlinedTextField(
+                    value = command,
+                    onValueChange = { command = it },
+                    label = { Text("Command to execute") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                if (results.isNotEmpty()) {
+                    Text("Results", style = MaterialTheme.typography.titleMedium)
+                    results.forEach { res ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(modifier = Modifier.padding(8.dp)) {
+                                val badge = when (res.status) {
+                                    MultiExecStatus.RUNNING -> "Running..."
+                                    MultiExecStatus.SUCCESS -> "Success"
+                                    MultiExecStatus.FAILED -> "Failed"
+                                }
+                                Text("${res.serverName}: $badge", style = MaterialTheme.typography.labelMedium)
+                                if (res.output.isNotBlank()) {
+                                    Text(
+                                        text = res.output,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (isRunning) {
+                Button(onClick = onCancel) { Text("Cancel Run") }
+            } else {
+                Button(
+                    onClick = { onRun(selectedIds, command) },
+                    enabled = selectedIds.isNotEmpty() && command.isNotBlank(),
+                ) { Text("Run on Selected") }
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
 }
 
 @Composable

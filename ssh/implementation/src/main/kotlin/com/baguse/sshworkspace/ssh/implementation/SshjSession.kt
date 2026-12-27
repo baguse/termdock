@@ -4,6 +4,7 @@ import com.baguse.sshworkspace.core.common.AppDispatchers
 import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
 import com.baguse.sshworkspace.ssh.api.ActivePortForward
+import com.baguse.sshworkspace.ssh.api.CommandExecResult
 import com.baguse.sshworkspace.ssh.api.PtyConfig
 import com.baguse.sshworkspace.ssh.api.SftpChannel
 import com.baguse.sshworkspace.ssh.api.SshSession
@@ -32,6 +33,7 @@ import java.net.InetSocketAddress
 import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
+import java.util.concurrent.TimeUnit
 
 internal class SshjSession(
     override val sessionId: String,
@@ -93,6 +95,21 @@ internal class SshjSession(
                 throw SshException(
                     SshError.ProxyConnectionFailed("ssh-jump", "Failed to open direct-tcpip to $targetHost:$targetPort: ${e.message}"),
                     cause = e,
+                )
+            }
+        }
+
+    override suspend fun executeCommand(command: String, timeoutMs: Long): CommandExecResult =
+        withContext(dispatchers.io) {
+            client.startSession().use { sshSession ->
+                val cmd = sshSession.exec(command)
+                cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
+                val out = cmd.inputStream.bufferedReader().use { it.readText() }
+                val err = cmd.errorStream.bufferedReader().use { it.readText() }
+                CommandExecResult(
+                    exitCode = cmd.exitStatus ?: -1,
+                    stdout = out,
+                    stderr = err,
                 )
             }
         }

@@ -78,6 +78,12 @@ interface SftpChannel {
     suspend fun close()
 }
 
+data class CommandExecResult(
+    val exitCode: Int,
+    val stdout: String,
+    val stderr: String,
+)
+
 interface SshSession {
     val sessionId: String
     val profileId: String
@@ -86,6 +92,7 @@ interface SshSession {
     suspend fun openShell(pty: PtyConfig = PtyConfig()): SshShellChannel
     suspend fun openSftp(): SftpChannel
     suspend fun openDirectTcpIp(targetHost: String, targetPort: Int): SshTransport
+    suspend fun executeCommand(command: String, timeoutMs: Long = 30_000L): CommandExecResult
     suspend fun startLocalForward(
         localHost: String = "127.0.0.1",
         localPort: Int,

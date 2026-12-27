@@ -2,6 +2,7 @@ package com.baguse.sshworkspace.feature.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.baguse.sshworkspace.core.common.AppDispatchers
 import com.baguse.sshworkspace.domain.connection.ServerGroup
 import com.baguse.sshworkspace.domain.connection.ServerRepository
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
@@ -9,6 +10,10 @@ import com.baguse.sshworkspace.domain.workspace.PaneNode
 import com.baguse.sshworkspace.domain.workspace.Workspace
 import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
+import com.baguse.sshworkspace.ssh.api.SshSessionManager
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -24,21 +29,42 @@ sealed interface ServerFilter {
     data class Group(val groupId: String) : ServerFilter
 }
 
+enum class MultiExecStatus {
+    RUNNING,
+    SUCCESS,
+    FAILED,
+}
+
+data class MultiExecResult(
+    val serverId: String,
+    val serverName: String,
+    val status: MultiExecStatus,
+    val output: String = "",
+)
+
 data class HomeUiState(
     val workspaces: List<Workspace> = emptyList(),
     val groups: List<ServerGroup> = emptyList(),
+    val allServers: List<SshConnectionProfile> = emptyList(),
     val filteredServers: List<SshConnectionProfile> = emptyList(),
     val filter: ServerFilter = ServerFilter.All,
     val searchQuery: String = "",
+    val multiExecResults: List<MultiExecResult> = emptyList(),
+    val isMultiExecRunning: Boolean = false,
 )
 
 class HomeViewModel(
     private val serverRepository: ServerRepository,
     private val workspaceRepository: WorkspaceRepository,
+    private val sessionManager: SshSessionManager,
+    private val dispatchers: AppDispatchers,
 ) : ViewModel() {
 
     private val filterState = MutableStateFlow<ServerFilter>(ServerFilter.All)
     private val queryState = MutableStateFlow("")
+    private val multiExecResultsState = MutableStateFlow<List<MultiExecResult>>(emptyList())
+    private val multiExecRunningState = MutableStateFlow(false)
+    private var multiExecJob: Job? = null
 
     val uiState: StateFlow<HomeUiState> = combine(
         workspaceRepository.observeWorkspaces(),
@@ -46,7 +72,21 @@ class HomeViewModel(
         serverRepository.observeServers(),
         filterState,
         queryState,
-    ) { workspaces, groups, servers, filter, query ->
+        multiExecResultsState,
+        multiExecRunningState,
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val workspaces = values[0] as List<Workspace>
+        @Suppress("UNCHECKED_CAST")
+        val groups = values[1] as List<ServerGroup>
+        @Suppress("UNCHECKED_CAST")
+        val servers = values[2] as List<SshConnectionProfile>
+        val filter = values[3] as ServerFilter
+        val query = values[4] as String
+        @Suppress("UNCHECKED_CAST")
+        val execResults = values[5] as List<MultiExecResult>
+        val isExecRunning = values[6] as Boolean
+
         val trimmed = query.trim()
         val filtered = servers.filter { server ->
             val matchesFilter = when (filter) {
@@ -63,9 +103,12 @@ class HomeViewModel(
         HomeUiState(
             workspaces = workspaces,
             groups = groups,
+            allServers = servers,
             filteredServers = filtered,
             filter = filter,
             searchQuery = query,
+            multiExecResults = execResults,
+            isMultiExecRunning = isExecRunning,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -162,5 +205,63 @@ class HomeViewModel(
         viewModelScope.launch {
             workspaceRepository.deleteWorkspace(workspaceId)
         }
+    }
+
+    fun runMultiServerCommand(serverIds: Set<String>, command: String) {
+        val trimmed = command.trim()
+        if (serverIds.isEmpty() || trimmed.isEmpty()) return
+        multiExecJob?.cancel()
+        val targets = uiState.value.allServers.filter { it.id in serverIds }
+        multiExecResultsState.value = targets.map {
+            MultiExecResult(it.id, it.name, MultiExecStatus.RUNNING)
+        }
+        multiExecRunningState.value = true
+        multiExecJob = viewModelScope.launch(dispatchers.io) {
+            try {
+                targets.map { server ->
+                    async {
+                        val result = runCatching {
+                            val session = sessionManager.connect(server.id)
+                            try {
+                                val exec = session.executeCommand(trimmed)
+                                val combined = buildString {
+                                    if (exec.stdout.isNotBlank()) append(exec.stdout.trimEnd())
+                                    if (exec.stderr.isNotBlank()) {
+                                        if (isNotEmpty()) append('\n')
+                                        append(exec.stderr.trimEnd())
+                                    }
+                                }
+                                val ok = exec.exitCode == 0
+                                MultiExecResult(
+                                    serverId = server.id,
+                                    serverName = server.name,
+                                    status = if (ok) MultiExecStatus.SUCCESS else MultiExecStatus.FAILED,
+                                    output = combined.ifBlank { "Exit code ${exec.exitCode}" },
+                                )
+                            } finally {
+                                runCatching { sessionManager.disconnect(session.sessionId) }
+                            }
+                        }.getOrElse { err ->
+                            MultiExecResult(
+                                serverId = server.id,
+                                serverName = server.name,
+                                status = MultiExecStatus.FAILED,
+                                output = err.message ?: "Connection failed",
+                            )
+                        }
+                        multiExecResultsState.update { list ->
+                            list.map { if (it.serverId == server.id) result else it }
+                        }
+                    }
+                }.awaitAll()
+            } finally {
+                multiExecRunningState.value = false
+            }
+        }
+    }
+
+    fun cancelMultiExec() {
+        multiExecJob?.cancel()
+        multiExecRunningState.value = false
     }
 }
