@@ -1,0 +1,35 @@
+pluginManagement {
+    repositories {
+        google {
+            content {
+                includeGroupByRegex("com\\.android.*")
+                includeGroupByRegex("com\\.google.*")
+                includeGroupByRegex("androidx.*")
+            }
+        }
+        mavenCentral()
+        gradlePluginPortal()
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.name = "android-ssh-workspace"
+
+include(":app")
+include(":core:common")
+include(":core:database")
+include(":core:security")
+include(":core:design-system")
+include(":domain:connection")
+include(":domain:workspace")
+include(":transport:api")
+include(":transport:direct-tcp")
+include(":ssh:api")
+include(":terminal-engine:api")

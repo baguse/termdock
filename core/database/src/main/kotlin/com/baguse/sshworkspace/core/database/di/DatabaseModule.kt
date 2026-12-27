@@ -1,0 +1,32 @@
+package com.baguse.sshworkspace.core.database.di
+
+import androidx.room.Room
+import com.baguse.sshworkspace.core.database.AppDatabase
+import com.baguse.sshworkspace.core.database.repository.RoomServerRepository
+import com.baguse.sshworkspace.core.database.repository.RoomWorkspaceRepository
+import com.baguse.sshworkspace.domain.connection.ServerRepository
+import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
+import kotlinx.serialization.json.Json
+import org.koin.android.ext.koin.androidContext
+import org.koin.dsl.module
+
+val databaseModule = module {
+    single {
+        Json {
+            ignoreUnknownKeys = true
+            encodeDefaults = true
+        }
+    }
+    single {
+        Room.databaseBuilder(
+            androidContext(),
+            AppDatabase::class.java,
+            "ssh_workspace.db",
+        ).build()
+    }
+    single { get<AppDatabase>().serverDao() }
+    single { get<AppDatabase>().workspaceDao() }
+    single { get<AppDatabase>().knownHostDao() }
+    single<ServerRepository> { RoomServerRepository(get(), get()) }
+    single<WorkspaceRepository> { RoomWorkspaceRepository(get(), get()) }
+}
