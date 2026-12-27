@@ -1,6 +1,8 @@
 package id.my.baguse.termdock.feature.workspace.ui
 
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -1764,8 +1766,25 @@ private fun ConnectionLogDialog(
 ) {
     val logs by ConnectionLogBuffer.logs.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     val formatted = remember(logs) {
         logs.joinToString("\n") { "[${it.timestamp}] ${it.tag}: ${it.message}" }
+    }
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(formatted.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                exportStatus = "Saved ${logs.size} log entries."
+            }.onFailure { e ->
+                exportStatus = "Export failed: ${e.message}"
+            }
+        }
     }
 
     AlertDialog(
@@ -1776,6 +1795,13 @@ private fun ConnectionLogDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
+                exportStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (logs.isEmpty()) {
                     Text(
                         text = "No connection logs yet.",
@@ -1793,11 +1819,29 @@ private fun ConnectionLogDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TextButton(
                     onClick = { clipboard.setText(AnnotatedString(formatted)) },
                     enabled = logs.isNotEmpty(),
                 ) { Text("Copy") }
+                TextButton(
+                    onClick = { saveLauncher.launch("termdock-logs.log") },
+                    enabled = logs.isNotEmpty(),
+                ) { Text("Save") }
+                TextButton(
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Termdock Connection Logs")
+                            putExtra(Intent.EXTRA_TEXT, formatted)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share Logs")) }
+                    },
+                    enabled = logs.isNotEmpty(),
+                ) { Text("Share") }
                 TextButton(onClick = onClear, enabled = logs.isNotEmpty()) { Text("Clear") }
                 Button(onClick = onDismiss) { Text("Close") }
             }
@@ -1813,6 +1857,23 @@ private fun CopyOutputDialog(
 ) {
     val clipboard = LocalClipboardManager.current
     val uriHandler = LocalUriHandler.current
+    val context = LocalContext.current
+    var exportStatus by remember { mutableStateOf<String?>(null) }
+    val saveLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("text/plain"),
+    ) { uri ->
+        if (uri != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    out.write(text.toByteArray(Charsets.UTF_8))
+                }
+            }.onSuccess {
+                exportStatus = "Transcript saved."
+            }.onFailure { e ->
+                exportStatus = "Export failed: ${e.message}"
+            }
+        }
+    }
     val displayText = remember(text) {
         if (text.length > 16_000) text.takeLast(16_000) else text
     }
@@ -1825,6 +1886,13 @@ private fun CopyOutputDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                exportStatus?.let { status ->
+                    Text(
+                        text = status,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
                 if (urls.isNotEmpty()) {
                     Text("Detected URLs", style = MaterialTheme.typography.titleSmall)
                     urls.take(10).forEach { url ->
@@ -1870,11 +1938,29 @@ private fun CopyOutputDialog(
             }
         },
         confirmButton = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Row(
+                modifier = Modifier.horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
                 TextButton(
                     onClick = { clipboard.setText(AnnotatedString(text)) },
                     enabled = text.isNotBlank(),
                 ) { Text("Copy All") }
+                TextButton(
+                    onClick = { saveLauncher.launch("termdock-transcript.txt") },
+                    enabled = text.isNotBlank(),
+                ) { Text("Save") }
+                TextButton(
+                    onClick = {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "Termdock Terminal Transcript")
+                            putExtra(Intent.EXTRA_TEXT, text)
+                        }
+                        runCatching { context.startActivity(Intent.createChooser(shareIntent, "Share Transcript")) }
+                    },
+                    enabled = text.isNotBlank(),
+                ) { Text("Share") }
                 Button(onClick = onDismiss) { Text("Close") }
             }
         },
