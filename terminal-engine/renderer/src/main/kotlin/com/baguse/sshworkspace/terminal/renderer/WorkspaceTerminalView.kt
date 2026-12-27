@@ -2,8 +2,10 @@ package com.baguse.sshworkspace.terminal.renderer
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.sp
 import org.connectbot.terminal.Terminal
 
 /**
@@ -13,17 +15,22 @@ import org.connectbot.terminal.Terminal
 fun WorkspaceTerminalView(
     adapter: TermlibTerminalAdapter,
     modifier: Modifier = Modifier,
+    fontSizeSp: Float = 13f,
+    darkTheme: Boolean = true,
     keyboardEnabled: Boolean = true,
     showSoftKeyboard: Boolean = true,
     onTerminalTap: () -> Unit = {},
 ) {
-    Terminal(
-        terminalEmulator = adapter.termlib,
-        modifier = modifier.fillMaxSize(),
-        backgroundColor = Color(0xFF0D1117),
-        foregroundColor = Color(0xFFE6EDF3),
-        keyboardEnabled = keyboardEnabled,
-        showSoftKeyboard = showSoftKeyboard,
-        onTerminalTap = onTerminalTap,
-    )
+    key(fontSizeSp) {
+        Terminal(
+            terminalEmulator = adapter.termlib,
+            modifier = modifier.fillMaxSize(),
+            initialFontSize = fontSizeSp.sp,
+            backgroundColor = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
+            foregroundColor = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+            keyboardEnabled = keyboardEnabled,
+            showSoftKeyboard = showSoftKeyboard,
+            onTerminalTap = onTerminalTap,
+        )
+    }
 }

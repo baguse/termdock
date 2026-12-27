@@ -180,6 +180,8 @@ class MainActivity : FragmentActivity() {
                     AppDestination.WORKSPACE -> WorkspaceScreen(
                         edition = BuildConfig.FLAVOR,
                         viewModel = workspaceViewModel,
+                        fontSizeSp = prefs.fontSizeSp,
+                        darkTheme = prefs.darkTheme,
                         onOpenHome = { destination = AppDestination.HOME },
                         onOpenFiles = { destination = AppDestination.FILES },
                     )

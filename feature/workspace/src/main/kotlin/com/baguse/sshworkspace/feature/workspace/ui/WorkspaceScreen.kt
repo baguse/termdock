@@ -61,6 +61,8 @@ import com.baguse.sshworkspace.terminal.api.TerminalKey
 fun WorkspaceScreen(
     edition: String,
     viewModel: WorkspaceViewModel,
+    fontSizeSp: Float = 13f,
+    darkTheme: Boolean = true,
     onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
 ) {
@@ -256,6 +258,8 @@ fun WorkspaceScreen(
                         paneStates = state.paneStates,
                         coordinator = viewModel.coordinator,
                         canClosePane = paneCount > 1,
+                        fontSizeSp = fontSizeSp,
+                        darkTheme = darkTheme,
                         onFocusPane = viewModel::focusPane,
                         onResizeSplit = viewModel::updateSplitRatio,
                         onConnectClick = viewModel::openServerPicker,
