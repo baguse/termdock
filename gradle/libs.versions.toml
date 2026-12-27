@@ -23,6 +23,7 @@ termlib = "0.3.15"
 
 junit = "4.13.2"
 mockk = "1.14.2"
+espressoCore = "3.7.0"
 
 [libraries]
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "coroutines" }
@@ -65,6 +66,7 @@ termlib = { group = "org.connectbot", name = "termlib", version.ref = "termlib" 
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }
+androidx-espresso-core = { group = "androidx.test.espresso", name = "espresso-core", version.ref = "espressoCore" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
