@@ -5,8 +5,11 @@ import androidx.lifecycle.viewModelScope
 import com.baguse.sshworkspace.core.security.CredentialStore
 import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
 import com.baguse.sshworkspace.domain.connection.ConnectorRegistry
+import com.baguse.sshworkspace.domain.connection.OpenSshConfigParser
 import com.baguse.sshworkspace.domain.connection.ServerRepository
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
+import com.baguse.sshworkspace.domain.connection.SshKeyRepository
 import com.baguse.sshworkspace.domain.connection.TransportConfig
 import com.baguse.sshworkspace.domain.workspace.PaneNode
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
@@ -29,16 +32,19 @@ import java.util.UUID
 data class WorkspaceUiState(
     val workspace: Workspace? = null,
     val servers: List<SshConnectionProfile> = emptyList(),
+    val sshKeys: List<SshKeyMetadata> = emptyList(),
     val paneStates: Map<String, PaneConnectionState> = emptyMap(),
     val ctrlActive: Boolean = false,
     val altActive: Boolean = false,
     val serverPickerTargetPaneId: String? = null,
     val supportsCloudflared: Boolean = false,
+    val importStatusMessage: String? = null,
 )
 
 class WorkspaceViewModel(
     private val workspaceRepository: WorkspaceRepository,
     private val serverRepository: ServerRepository,
+    private val sshKeyRepository: SshKeyRepository,
     private val credentialStore: CredentialStore,
     private val connectorRegistry: ConnectorRegistry,
     val coordinator: WorkspaceSessionCoordinator,
@@ -50,22 +56,26 @@ class WorkspaceViewModel(
         val ctrlActive: Boolean = false,
         val altActive: Boolean = false,
         val serverPickerTargetPaneId: String? = null,
+        val importStatusMessage: String? = null,
     )
 
     val uiState: StateFlow<WorkspaceUiState> = combine(
         workspaceRepository.observeWorkspaces(),
         serverRepository.observeServers(),
+        sshKeyRepository.observeKeys(),
         coordinator.paneStates,
         localUi,
-    ) { workspaces, servers, paneStates, local ->
+    ) { workspaces, servers, sshKeys, paneStates, local ->
         WorkspaceUiState(
             workspace = workspaces.firstOrNull(),
             servers = servers,
+            sshKeys = sshKeys,
             paneStates = paneStates,
             ctrlActive = local.ctrlActive,
             altActive = local.altActive,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
+            importStatusMessage = local.importStatusMessage,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -205,13 +215,22 @@ class WorkspaceViewModel(
         port: Int,
         username: String,
         password: String,
+        selectedKey: SshKeyMetadata? = null,
         useCloudflared: Boolean = false,
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val credId = "cred-${UUID.randomUUID()}"
-            credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
             val trimmedHost = hostname.trim()
+            val auth = if (selectedKey != null) {
+                AuthenticationConfig.PrivateKey(
+                    keyId = selectedKey.credentialId,
+                    passphraseCredentialId = selectedKey.passphraseCredentialId,
+                )
+            } else {
+                val credId = "cred-${UUID.randomUUID()}"
+                credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
+                AuthenticationConfig.Password(credentialId = credId)
+            }
             val transport = if (useCloudflared) {
                 TransportConfig.Cloudflared(hostname = trimmedHost)
             } else {
@@ -223,13 +242,79 @@ class WorkspaceViewModel(
                 hostname = trimmedHost,
                 port = port,
                 username = username.trim(),
-                authentication = AuthenticationConfig.Password(credentialId = credId),
+                authentication = auth,
                 transport = transport,
                 createdAt = now,
                 updatedAt = now,
             )
             serverRepository.upsertServer(profile)
             connectPaneToProfile(paneId, profile)
+        }
+    }
+
+    fun importSshKey(
+        name: String,
+        privateKeyPem: String,
+        passphrase: String?,
+    ) {
+        viewModelScope.launch {
+            val keyCredId = "key-${UUID.randomUUID()}"
+            credentialStore.saveSecret(keyCredId, privateKeyPem.toByteArray(Charsets.UTF_8))
+            val passCredId = if (!passphrase.isNullOrEmpty()) {
+                "pass-${UUID.randomUUID()}".also { id ->
+                    credentialStore.saveSecret(id, passphrase.toByteArray(Charsets.UTF_8))
+                }
+            } else {
+                null
+            }
+            val algorithm = when {
+                privateKeyPem.contains("OPENSSH PRIVATE KEY") -> "OpenSSH"
+                privateKeyPem.contains("RSA PRIVATE KEY") -> "RSA"
+                privateKeyPem.contains("EC PRIVATE KEY") -> "ECDSA"
+                else -> "PrivateKey"
+            }
+            sshKeyRepository.upsertKey(
+                SshKeyMetadata(
+                    id = UUID.randomUUID().toString(),
+                    name = name.ifBlank { "Imported Key" },
+                    algorithm = algorithm,
+                    credentialId = keyCredId,
+                    passphraseCredentialId = passCredId,
+                    createdAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    fun importOpenSshConfig(configText: String) {
+        viewModelScope.launch {
+            val availableIds = connectorRegistry.availableConnectors().map { it.id }.toSet()
+            val result = OpenSshConfigParser.parse(configText, availableIds)
+            val now = System.currentTimeMillis()
+            result.hosts.forEach { host ->
+                val placeholderCred = "cred-${UUID.randomUUID()}"
+                serverRepository.upsertServer(
+                    SshConnectionProfile(
+                        id = UUID.randomUUID().toString(),
+                        name = host.hostAlias,
+                        hostname = host.hostname,
+                        port = host.port,
+                        username = host.username,
+                        authentication = AuthenticationConfig.Password(credentialId = placeholderCred),
+                        transport = host.transport,
+                        connectTimeoutMs = host.connectTimeoutMs,
+                        keepAliveIntervalSeconds = host.keepAliveIntervalSeconds,
+                        createdAt = now,
+                        updatedAt = now,
+                    ),
+                )
+            }
+            val warningCount = result.globalWarnings.size + result.hosts.sumOf { it.warnings.size }
+            localUi.update {
+                it.copy(
+                    importStatusMessage = "Imported ${result.hosts.size} host(s) with $warningCount warning(s).",
+                )
+            }
         }
     }
 

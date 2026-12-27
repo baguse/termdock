@@ -49,3 +49,13 @@ data class KnownHostEntity(
     val fingerprint: String,
     val trustedAt: Long,
 )
+
+@Entity(tableName = "ssh_keys")
+data class SshKeyEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val algorithm: String,
+    val credentialId: String,
+    val passphraseCredentialId: String?,
+    val createdAt: Long,
+)

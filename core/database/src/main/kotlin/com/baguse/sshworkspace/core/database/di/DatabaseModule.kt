@@ -4,8 +4,10 @@ import androidx.room.Room
 import com.baguse.sshworkspace.core.database.AppDatabase
 import com.baguse.sshworkspace.core.database.repository.RoomHostKeyVerifier
 import com.baguse.sshworkspace.core.database.repository.RoomServerRepository
+import com.baguse.sshworkspace.core.database.repository.RoomSshKeyRepository
 import com.baguse.sshworkspace.core.database.repository.RoomWorkspaceRepository
 import com.baguse.sshworkspace.domain.connection.ServerRepository
+import com.baguse.sshworkspace.domain.connection.SshKeyRepository
 import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
 import com.baguse.sshworkspace.ssh.api.HostKeyVerifier
 import kotlinx.serialization.json.Json
@@ -24,12 +26,14 @@ val databaseModule = module {
             androidContext(),
             AppDatabase::class.java,
             "ssh_workspace.db",
-        ).build()
+        ).addMigrations(AppDatabase.MIGRATION_1_2).build()
     }
     single { get<AppDatabase>().serverDao() }
     single { get<AppDatabase>().workspaceDao() }
     single { get<AppDatabase>().knownHostDao() }
+    single { get<AppDatabase>().sshKeyDao() }
     single<ServerRepository> { RoomServerRepository(get(), get()) }
     single<WorkspaceRepository> { RoomWorkspaceRepository(get(), get()) }
     single<HostKeyVerifier> { RoomHostKeyVerifier(get()) }
+    single<SshKeyRepository> { RoomSshKeyRepository(get()) }
 }

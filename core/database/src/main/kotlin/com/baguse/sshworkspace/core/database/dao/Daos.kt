@@ -6,6 +6,7 @@ import androidx.room.Upsert
 import com.baguse.sshworkspace.core.database.entity.KnownHostEntity
 import com.baguse.sshworkspace.core.database.entity.ServerEntity
 import com.baguse.sshworkspace.core.database.entity.ServerGroupEntity
+import com.baguse.sshworkspace.core.database.entity.SshKeyEntity
 import com.baguse.sshworkspace.core.database.entity.WorkspaceEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -58,4 +59,19 @@ interface KnownHostDao {
 
     @Query("DELETE FROM known_hosts WHERE hostname = :hostname AND port = :port")
     suspend fun deleteKnownHost(hostname: String, port: Int)
+}
+
+@Dao
+interface SshKeyDao {
+    @Query("SELECT * FROM ssh_keys ORDER BY name ASC")
+    fun observeKeys(): Flow<List<SshKeyEntity>>
+
+    @Query("SELECT * FROM ssh_keys WHERE id = :id")
+    suspend fun getKey(id: String): SshKeyEntity?
+
+    @Upsert
+    suspend fun upsertKey(entity: SshKeyEntity)
+
+    @Query("DELETE FROM ssh_keys WHERE id = :id")
+    suspend fun deleteKey(id: String)
 }

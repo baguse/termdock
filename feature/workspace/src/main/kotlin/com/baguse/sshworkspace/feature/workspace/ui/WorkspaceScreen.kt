@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
@@ -52,11 +54,15 @@ fun WorkspaceScreen(
     state.serverPickerTargetPaneId?.let { targetPaneId ->
         ServerPickerDialog(
             servers = state.servers,
+            sshKeys = state.sshKeys,
             supportsCloudflared = state.supportsCloudflared,
+            importStatusMessage = state.importStatusMessage,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
-            onCreateAndConnect = { name, host, port, user, pass, useCloudflared ->
-                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, useCloudflared)
+            onCreateAndConnect = { name, host, port, user, pass, key, useCloudflared ->
+                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, key, useCloudflared)
             },
+            onImportKey = viewModel::importSshKey,
+            onImportConfig = viewModel::importOpenSshConfig,
             onDismiss = viewModel::dismissServerPicker,
         )
     }
@@ -269,9 +275,21 @@ private fun AccessoryChip(
 @Composable
 private fun ServerPickerDialog(
     servers: List<SshConnectionProfile>,
+    sshKeys: List<SshKeyMetadata>,
     supportsCloudflared: Boolean,
+    importStatusMessage: String?,
     onSelectServer: (SshConnectionProfile) -> Unit,
-    onCreateAndConnect: (name: String, host: String, port: Int, user: String, pass: String, useCloudflared: Boolean) -> Unit,
+    onCreateAndConnect: (
+        name: String,
+        host: String,
+        port: Int,
+        user: String,
+        pass: String,
+        selectedKey: SshKeyMetadata?,
+        useCloudflared: Boolean,
+    ) -> Unit,
+    onImportKey: (name: String, privateKeyPem: String, passphrase: String?) -> Unit,
+    onImportConfig: (configText: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -280,12 +298,25 @@ private fun ServerPickerDialog(
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var useCloudflared by remember { mutableStateOf(false) }
+    var useKeyAuth by remember { mutableStateOf(false) }
+    var selectedKeyId by remember { mutableStateOf<String?>(null) }
+    var showKeyImport by remember { mutableStateOf(false) }
+    var keyName by remember { mutableStateOf("") }
+    var keyPem by remember { mutableStateOf("") }
+    var keyPassphrase by remember { mutableStateOf("") }
+    var showConfigImport by remember { mutableStateOf(false) }
+    var sshConfigText by remember { mutableStateOf("") }
+
+    val selectedKey = sshKeys.firstOrNull { it.id == selectedKeyId } ?: sshKeys.firstOrNull()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Connect Server") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 if (servers.isNotEmpty()) {
                     Text("Saved Servers", style = MaterialTheme.typography.titleMedium)
                     servers.forEach { server ->
@@ -304,7 +335,46 @@ private fun ServerPickerDialog(
                         }
                     }
                 }
-                Text("New Server", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("New Server", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { showConfigImport = !showConfigImport }) {
+                        Text(if (showConfigImport) "Hide Import" else "Import SSH Config")
+                    }
+                }
+
+                if (showConfigImport) {
+                    OutlinedTextField(
+                        value = sshConfigText,
+                        onValueChange = { sshConfigText = it },
+                        label = { Text("Paste ~/.ssh/config") },
+                        minLines = 3,
+                        maxLines = 6,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            if (sshConfigText.isNotBlank()) {
+                                onImportConfig(sshConfigText)
+                                showConfigImport = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Parse & Import Hosts")
+                    }
+                }
+                importStatusMessage?.let { msg ->
+                    Text(
+                        text = msg,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.secondary,
+                    )
+                }
+
                 if (supportsCloudflared) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         AccessoryChip("Direct TCP", !useCloudflared) { useCloudflared = false }
@@ -342,21 +412,91 @@ private fun ServerPickerDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                OutlinedTextField(
-                    value = password,
-                    onValueChange = { password = it },
-                    label = { Text("Password") },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccessoryChip("Password", !useKeyAuth) { useKeyAuth = false }
+                    AccessoryChip("SSH Key", useKeyAuth) { useKeyAuth = true }
+                }
+                if (useKeyAuth) {
+                    if (sshKeys.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sshKeys.forEach { key ->
+                                AccessoryChip(
+                                    label = "${key.name} (${key.algorithm})",
+                                    active = key.id == selectedKey?.id,
+                                ) { selectedKeyId = key.id }
+                            }
+                        }
+                    }
+                    TextButton(onClick = { showKeyImport = !showKeyImport }) {
+                        Text(if (showKeyImport) "Hide Key Import" else "+ Import Private Key")
+                    }
+                    if (showKeyImport) {
+                        OutlinedTextField(
+                            value = keyName,
+                            onValueChange = { keyName = it },
+                            label = { Text("Key Name") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = keyPem,
+                            onValueChange = { keyPem = it },
+                            label = { Text("Private Key PEM") },
+                            minLines = 3,
+                            maxLines = 5,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        OutlinedTextField(
+                            value = keyPassphrase,
+                            onValueChange = { keyPassphrase = it },
+                            label = { Text("Passphrase (optional)") },
+                            singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        Button(
+                            onClick = {
+                                if (keyPem.isNotBlank()) {
+                                    onImportKey(keyName, keyPem, keyPassphrase.ifEmpty { null })
+                                    keyName = ""
+                                    keyPem = ""
+                                    keyPassphrase = ""
+                                    showKeyImport = false
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Text("Save Key to Keystore")
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
                     if (host.isNotBlank() && user.isNotBlank()) {
-                        onCreateAndConnect(name, host, port.toIntOrNull() ?: 22, user, password, useCloudflared)
+                        onCreateAndConnect(
+                            name,
+                            host,
+                            port.toIntOrNull() ?: 22,
+                            user,
+                            password,
+                            if (useKeyAuth) selectedKey else null,
+                            useCloudflared,
+                        )
                     }
                 },
             ) {

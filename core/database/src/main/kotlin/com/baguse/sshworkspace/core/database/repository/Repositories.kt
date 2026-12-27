@@ -1,14 +1,18 @@
 package com.baguse.sshworkspace.core.database.repository
 
 import com.baguse.sshworkspace.core.database.dao.ServerDao
+import com.baguse.sshworkspace.core.database.dao.SshKeyDao
 import com.baguse.sshworkspace.core.database.dao.WorkspaceDao
 import com.baguse.sshworkspace.core.database.entity.ServerEntity
 import com.baguse.sshworkspace.core.database.entity.ServerGroupEntity
+import com.baguse.sshworkspace.core.database.entity.SshKeyEntity
 import com.baguse.sshworkspace.core.database.entity.WorkspaceEntity
 import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
 import com.baguse.sshworkspace.domain.connection.ServerGroup
 import com.baguse.sshworkspace.domain.connection.ServerRepository
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
+import com.baguse.sshworkspace.domain.connection.SshKeyRepository
 import com.baguse.sshworkspace.domain.connection.TerminalSettings
 import com.baguse.sshworkspace.domain.connection.TransportConfig
 import com.baguse.sshworkspace.domain.workspace.Workspace
@@ -127,4 +131,52 @@ internal class RoomWorkspaceRepository(
         createdAt = createdAt,
         updatedAt = updatedAt,
     )
+}
+
+internal class RoomSshKeyRepository(
+    private val dao: SshKeyDao,
+) : SshKeyRepository {
+
+    override fun observeKeys(): Flow<List<SshKeyMetadata>> =
+        dao.observeKeys().map { list ->
+            list.map {
+                SshKeyMetadata(
+                    id = it.id,
+                    name = it.name,
+                    algorithm = it.algorithm,
+                    credentialId = it.credentialId,
+                    passphraseCredentialId = it.passphraseCredentialId,
+                    createdAt = it.createdAt,
+                )
+            }
+        }
+
+    override suspend fun getKey(id: String): SshKeyMetadata? =
+        dao.getKey(id)?.let {
+            SshKeyMetadata(
+                id = it.id,
+                name = it.name,
+                algorithm = it.algorithm,
+                credentialId = it.credentialId,
+                passphraseCredentialId = it.passphraseCredentialId,
+                createdAt = it.createdAt,
+            )
+        }
+
+    override suspend fun upsertKey(key: SshKeyMetadata) {
+        dao.upsertKey(
+            SshKeyEntity(
+                id = key.id,
+                name = key.name,
+                algorithm = key.algorithm,
+                credentialId = key.credentialId,
+                passphraseCredentialId = key.passphraseCredentialId,
+                createdAt = key.createdAt,
+            ),
+        )
+    }
+
+    override suspend fun deleteKey(id: String) {
+        dao.deleteKey(id)
+    }
 }
