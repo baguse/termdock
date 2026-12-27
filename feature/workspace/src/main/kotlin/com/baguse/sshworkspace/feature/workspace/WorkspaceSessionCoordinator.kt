@@ -12,11 +12,14 @@ import com.baguse.sshworkspace.terminal.api.TerminalKey
 import com.baguse.sshworkspace.terminal.api.TerminalModifiers
 import com.baguse.sshworkspace.terminal.renderer.TermlibTerminalAdapter
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -240,10 +243,13 @@ class WorkspaceSessionCoordinator(
                 }
             }
         }
+        @OptIn(FlowPreview::class)
         val resizeJob = scope.launch {
-            runtime.adapter.resizedDimensions.collect { dims ->
-                shell.resizePty(dims.columns, dims.rows)
-            }
+            runtime.adapter.resizedDimensions
+                .debounce(150)
+                .collect { dims ->
+                    shell.resizePty(dims.columns, dims.rows)
+                }
         }
         runtime.ioJobs = listOf(stdoutJob, stderrJob, stdinJob, resizeJob)
     }
@@ -254,7 +260,7 @@ class WorkspaceSessionCoordinator(
             while (true) {
                 val read = runCatching { stream.read(buffer) }.getOrDefault(-1)
                 if (read <= 0) break
-                adapter.writeOutput(buffer.copyOf(read), read)
+                adapter.writeOutput(buffer, read)
             }
         }
 

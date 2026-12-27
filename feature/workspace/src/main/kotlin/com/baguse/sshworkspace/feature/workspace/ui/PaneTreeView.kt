@@ -252,6 +252,7 @@ private fun TerminalPaneCard(
         MaterialTheme.colorScheme.outline
     }
     val adapter = remember(pane.paneId) { coordinator.getOrCreateTerminal(pane.paneId) }
+    val stableOnFocus = remember(pane.paneId, onFocus) { { onFocus() } }
 
     Column(
         modifier = modifier
@@ -318,7 +319,7 @@ private fun TerminalPaneCard(
                 modifier = Modifier.fillMaxSize(),
                 fontSizeSp = fontSizeSp,
                 darkTheme = darkTheme,
-                onTerminalTap = onFocus,
+                onTerminalTap = stableOnFocus,
             )
 
             if (connectionState !is PaneConnectionState.Connected) {

@@ -58,9 +58,9 @@ class TermlibTerminalAdapter(
     override fun writeOutput(bytes: ByteArray, length: Int) {
         if (length <= 0) return
         termlib.writeInput(bytes, 0, length)
-        val cleanChunk = ansiRegex.replace(String(bytes, 0, length, Charsets.UTF_8), "")
+        val chunk = String(bytes, 0, length, Charsets.UTF_8)
         synchronized(recentTextLock) {
-            recentTextBuffer.append(cleanChunk)
+            recentTextBuffer.append(chunk)
             if (recentTextBuffer.length > MAX_SEARCH_BUFFER_CHARS) {
                 recentTextBuffer.delete(0, recentTextBuffer.length - MAX_SEARCH_BUFFER_CHARS)
             }
@@ -70,7 +70,8 @@ class TermlibTerminalAdapter(
     fun searchOutput(query: String, caseSensitive: Boolean = false): List<String> {
         if (query.isEmpty()) return emptyList()
         val snapshot = synchronized(recentTextLock) { recentTextBuffer.toString() }
-        return snapshot.lineSequence()
+        val clean = ansiRegex.replace(snapshot, "")
+        return clean.lineSequence()
             .filter { it.contains(query, ignoreCase = !caseSensitive) }
             .toList()
     }
