@@ -25,7 +25,8 @@ build_abi() {
         GOARCH="$goarch" \
         CGO_ENABLED=1 \
         CC="$TOOLCHAIN/$cc" \
-        go build -trimpath -ldflags="-s -w -X main.Version=$CLOUDFLARED_VERSION" -o "$out_dir/libcloudflared.so" ./cmd/cloudflared
+        CGO_LDFLAGS="-Wl,-z,max-page-size=16384 -Wl,-z,common-page-size=16384" \
+        go build -trimpath -ldflags="-s -w -X main.Version=$CLOUDFLARED_VERSION -extldflags=-Wl,-z,max-page-size=16384,-z,common-page-size=16384" -o "$out_dir/libcloudflared.so" ./cmd/cloudflared
     )
     ls -lh "$out_dir/libcloudflared.so"
 }
