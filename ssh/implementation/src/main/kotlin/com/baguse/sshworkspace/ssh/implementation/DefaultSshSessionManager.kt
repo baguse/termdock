@@ -20,8 +20,11 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.common.SecurityUtils
 import net.schmizz.sshj.userauth.UserAuthException
+import org.bouncycastle.jce.provider.BouncyCastleProvider
 import java.io.StringReader
+import java.security.Security
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -55,6 +58,10 @@ class DefaultSshSessionManager(
 
     private val sessions = ConcurrentHashMap<String, SshjSession>()
     private val snapshots = MutableStateFlow<List<SshSessionSnapshot>>(emptyList())
+
+    init {
+        ensureFullBouncyCastleRegistered()
+    }
 
     override suspend fun connect(profileId: String): SshSession {
         val profile = serverRepository.getServer(profileId)
@@ -213,5 +220,21 @@ class DefaultSshSessionManager(
             cur = cur.cause
         }
         return null
+    }
+
+    companion object {
+        @Volatile
+        private var bcInitialized = false
+
+        fun ensureFullBouncyCastleRegistered() {
+            if (bcInitialized) return
+            synchronized(this) {
+                if (bcInitialized) return
+                Security.removeProvider("BC")
+                Security.insertProviderAt(BouncyCastleProvider(), 1)
+                SecurityUtils.setRegisterBouncyCastle(false)
+                bcInitialized = true
+            }
+        }
     }
 }

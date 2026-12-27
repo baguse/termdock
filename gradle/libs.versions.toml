@@ -16,6 +16,8 @@ room = "2.8.1"
 datastore = "1.1.7"
 
 sshj = "0.50.0"
+bouncycastle = "1.80"
+eddsa = "0.3.0"
 termlib = "0.3.15"
 
 junit = "4.13.2"
@@ -54,6 +56,9 @@ room-compiler = { group = "androidx.room", name = "room-compiler", version.ref =
 datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
 
 sshj = { group = "com.hierynomus", name = "sshj", version.ref = "sshj" }
+bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }
+bcpkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
+eddsa = { group = "net.i2p.crypto", name = "eddsa", version.ref = "eddsa" }
 termlib = { group = "org.connectbot", name = "termlib", version.ref = "termlib" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }

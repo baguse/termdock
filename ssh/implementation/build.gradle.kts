@@ -13,6 +13,9 @@ dependencies {
     implementation(project(":ssh:api"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.sshj)
+    implementation(libs.bcprov)
+    implementation(libs.bcpkix)
+    implementation(libs.eddsa)
 
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
