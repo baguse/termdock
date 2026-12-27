@@ -26,6 +26,7 @@ dependencies {
     implementation(project(":core:design-system"))
     implementation(project(":core:security"))
     implementation(project(":domain:connection"))
+    implementation(project(":ssh:api"))
 
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.datastore.preferences)

@@ -3,11 +3,16 @@ package id.my.baguse.termdock.feature.settings
 import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
 import org.bouncycastle.crypto.generators.RSAKeyPairGenerator
 import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.params.RSAKeyGenerationParameters
+import org.bouncycastle.crypto.params.RSAKeyParameters
+import org.bouncycastle.crypto.params.RSAPrivateCrtKeyParameters
 import org.bouncycastle.crypto.util.OpenSSHPrivateKeyUtil
 import org.bouncycastle.crypto.util.OpenSSHPublicKeyUtil
 import org.bouncycastle.util.io.pem.PemObject
+import org.bouncycastle.util.io.pem.PemReader
 import org.bouncycastle.util.io.pem.PemWriter
+import java.io.StringReader
 import java.io.StringWriter
 import java.math.BigInteger
 import java.security.SecureRandom
@@ -28,7 +33,7 @@ object SshKeyGenerator {
 
     fun generate(
         algorithm: GeneratedKeyAlgorithm,
-        comment: String = "android-ssh-workspace",
+        comment: String = "termdock",
     ): GeneratedKeyPair {
         val random = SecureRandom()
         val keyPair = when (algorithm) {
@@ -73,4 +78,19 @@ object SshKeyGenerator {
             publicKeyOpenSsh = publicKeyOpenSsh,
         )
     }
+
+    fun extractOpenSshPublicKey(
+        privateKeyPem: String,
+        comment: String = "termdock",
+    ): String? = runCatching {
+        val pemObj = PemReader(StringReader(privateKeyPem)).use { it.readPemObject() } ?: return null
+        val params = OpenSSHPrivateKeyUtil.parsePrivateKeyBlob(pemObj.content)
+        val (prefix, pubParams) = when (params) {
+            is Ed25519PrivateKeyParameters -> "ssh-ed25519" to params.generatePublicKey()
+            is RSAPrivateCrtKeyParameters -> "ssh-rsa" to RSAKeyParameters(false, params.modulus, params.publicExponent)
+            else -> return null
+        }
+        val pubBytes = OpenSSHPublicKeyUtil.encodePublicKey(pubParams)
+        "$prefix ${Base64.getEncoder().encodeToString(pubBytes)} $comment"
+    }.getOrNull()
 }

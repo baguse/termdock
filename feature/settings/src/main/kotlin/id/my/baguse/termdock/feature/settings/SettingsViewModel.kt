@@ -4,12 +4,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.baguse.termdock.core.common.AppDispatchers
 import id.my.baguse.termdock.core.security.CredentialStore
+import id.my.baguse.termdock.domain.connection.ServerRepository
+import id.my.baguse.termdock.domain.connection.SshConnectionProfile
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.domain.connection.SshKeyRepository
+import id.my.baguse.termdock.ssh.api.SshSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -18,31 +22,45 @@ import java.util.UUID
 data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
     val keys: List<SshKeyMetadata> = emptyList(),
+    val servers: List<SshConnectionProfile> = emptyList(),
     val lastGeneratedPublicKey: String? = null,
     val isGeneratingKey: Boolean = false,
+    val isPushingKey: Boolean = false,
+    val keyActionMessage: String? = null,
 )
 
 class SettingsViewModel(
     private val preferencesRepository: TerminalPreferencesRepository,
     private val sshKeyRepository: SshKeyRepository,
+    private val serverRepository: ServerRepository,
+    private val sshSessionManager: SshSessionManager,
     private val credentialStore: CredentialStore,
     private val dispatchers: AppDispatchers,
 ) : ViewModel() {
 
     private val lastPublicKey = MutableStateFlow<String?>(null)
     private val generating = MutableStateFlow(false)
+    private val pushing = MutableStateFlow(false)
+    private val actionMessage = MutableStateFlow<String?>(null)
 
     val uiState: StateFlow<SettingsUiState> = combine(
         preferencesRepository.preferences,
         sshKeyRepository.observeKeys(),
+        serverRepository.observeServers(),
         lastPublicKey,
         generating,
-    ) { prefs, keys, pubKey, isGen ->
+        pushing,
+        actionMessage,
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
         SettingsUiState(
-            preferences = prefs,
-            keys = keys,
-            lastGeneratedPublicKey = pubKey,
-            isGeneratingKey = isGen,
+            preferences = values[0] as AppPreferences,
+            keys = values[1] as List<SshKeyMetadata>,
+            servers = values[2] as List<SshConnectionProfile>,
+            lastGeneratedPublicKey = values[3] as String?,
+            isGeneratingKey = values[4] as Boolean,
+            isPushingKey = values[5] as Boolean,
+            keyActionMessage = values[6] as String?,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -66,9 +84,10 @@ class SettingsViewModel(
         if (generating.value) return
         viewModelScope.launch {
             generating.value = true
+            actionMessage.value = null
             try {
                 val pair = withContext(dispatchers.default) {
-                    SshKeyGenerator.generate(algorithm, comment = name.ifBlank { "android-ssh-workspace" })
+                    SshKeyGenerator.generate(algorithm, comment = name.ifBlank { "termdock" })
                 }
                 val credId = "key-${UUID.randomUUID()}"
                 credentialStore.saveSecret(credId, pair.privateKeyPem.toByteArray(Charsets.UTF_8))
@@ -83,8 +102,66 @@ class SettingsViewModel(
                     ),
                 )
                 lastPublicKey.value = pair.publicKeyOpenSsh
+                actionMessage.value = "Generated ${pair.algorithm} key."
             } finally {
                 generating.value = false
+            }
+        }
+    }
+
+    suspend fun extractPublicKey(key: SshKeyMetadata): String? {
+        val raw = credentialStore.getSecret(key.credentialId) ?: return null
+        val pem = raw.toString(Charsets.UTF_8)
+        raw.fill(0)
+        return SshKeyGenerator.extractOpenSshPublicKey(pem, comment = key.name.ifBlank { "termdock" })
+    }
+
+    fun copyAndShowPublicKey(key: SshKeyMetadata, onReady: (String) -> Unit) {
+        viewModelScope.launch {
+            val pub = withContext(dispatchers.default) { extractPublicKey(key) }
+            if (pub != null) {
+                lastPublicKey.value = pub
+                actionMessage.value = "Public key copied for ${key.name}."
+                onReady(pub)
+            } else {
+                actionMessage.value = "Unable to derive OpenSSH public key for ${key.name}."
+            }
+        }
+    }
+
+    fun pushKeyToServer(key: SshKeyMetadata, server: SshConnectionProfile) {
+        if (pushing.value) return
+        viewModelScope.launch {
+            pushing.value = true
+            actionMessage.value = null
+            try {
+                val pub = withContext(dispatchers.default) { extractPublicKey(key) }
+                if (pub == null) {
+                    actionMessage.value = "Cannot derive public key for ${key.name}."
+                    return@launch
+                }
+                val existingSnapshot = sshSessionManager.observeSessions().firstOrNull()
+                    ?.firstOrNull { it.profileId == server.id }
+                val existingSession = existingSnapshot?.let { sshSessionManager.getSession(it.sessionId) }
+                val session = existingSession ?: sshSessionManager.connect(server.id)
+                val escapedPub = pub.replace("'", "'\"'\"'")
+                val cmd = "mkdir -p ~/.ssh && chmod 700 ~/.ssh && " +
+                    "(grep -qxF '$escapedPub' ~/.ssh/authorized_keys 2>/dev/null || " +
+                    "printf '%s\\n' '$escapedPub' >> ~/.ssh/authorized_keys) && " +
+                    "chmod 600 ~/.ssh/authorized_keys"
+                val result = session.executeCommand(cmd, timeoutMs = 15_000)
+                if (existingSession == null) {
+                    runCatching { sshSessionManager.disconnect(session.sessionId) }
+                }
+                actionMessage.value = if (result.exitCode == 0) {
+                    "Pushed ${key.name} to ${server.name}."
+                } else {
+                    "Push failed (exit ${result.exitCode}): ${result.stderr.ifBlank { result.stdout }}"
+                }
+            } catch (e: Exception) {
+                actionMessage.value = "Push failed: ${e.message}"
+            } finally {
+                pushing.value = false
             }
         }
     }

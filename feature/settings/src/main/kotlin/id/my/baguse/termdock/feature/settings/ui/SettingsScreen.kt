@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.feature.settings.GeneratedKeyAlgorithm
 import id.my.baguse.termdock.feature.settings.SettingsViewModel
 import kotlin.math.roundToInt
@@ -43,6 +45,52 @@ fun SettingsScreen(
     val clipboard = LocalClipboardManager.current
     var keyName by remember { mutableStateOf("") }
     var selectedAlgo by remember { mutableStateOf(GeneratedKeyAlgorithm.ED25519) }
+    var pushTargetKey by remember { mutableStateOf<SshKeyMetadata?>(null) }
+
+    pushTargetKey?.let { keyToPush ->
+        AlertDialog(
+            onDismissRequest = { pushTargetKey = null },
+            title = { Text("Push ${keyToPush.name} to Server") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (state.servers.isEmpty()) {
+                        Text("No saved servers yet.", style = MaterialTheme.typography.bodyMedium)
+                    } else {
+                        Text(
+                            text = "Appends the public key to ~/.ssh/authorized_keys:",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        state.servers.forEach { server ->
+                            Surface(
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                shape = MaterialTheme.shapes.small,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        viewModel.pushKeyToServer(keyToPush, server)
+                                        pushTargetKey = null
+                                    },
+                            ) {
+                                Column(modifier = Modifier.padding(10.dp)) {
+                                    Text(server.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "${server.username}@${server.hostname}:${server.port}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(onClick = { pushTargetKey = null }) {
+                    Text("Close")
+                }
+            },
+        )
+    }
 
     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
         Column(
@@ -199,6 +247,16 @@ fun SettingsScreen(
                     }
                 }
 
+                state.keyActionMessage?.let { msg ->
+                    item {
+                        Text(
+                            text = msg,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                }
+
                 item {
                     Text("Stored SSH Keys (${state.keys.size})", style = MaterialTheme.typography.titleMedium)
                 }
@@ -209,31 +267,53 @@ fun SettingsScreen(
                         shape = MaterialTheme.shapes.small,
                         modifier = Modifier.fillMaxWidth(),
                     ) {
-                        Row(
+                        Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 12.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(key.name, style = MaterialTheme.typography.bodyMedium)
-                                Text(
-                                    text = key.algorithm,
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                            Surface(
-                                color = MaterialTheme.colorScheme.surface,
-                                shape = MaterialTheme.shapes.small,
-                                modifier = Modifier.clickable { viewModel.deleteKey(key) },
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Text(
-                                    text = "Delete",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                )
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(key.name, style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = key.algorithm,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.clickable { viewModel.deleteKey(key) },
+                                ) {
+                                    Text(
+                                        text = "Delete",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OutlinedButton(
+                                    onClick = {
+                                        viewModel.copyAndShowPublicKey(key) { pub ->
+                                            clipboard.setText(AnnotatedString(pub))
+                                        }
+                                    },
+                                ) {
+                                    Text("Copy Pub")
+                                }
+                                OutlinedButton(
+                                    onClick = { pushTargetKey = key },
+                                    enabled = !state.isPushingKey,
+                                ) {
+                                    Text(if (state.isPushingKey) "Pushing..." else "Push to Server")
+                                }
                             }
                         }
                     }
