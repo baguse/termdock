@@ -61,6 +61,7 @@ data class WorkspaceUiState(
     val pendingSnippetConfirm: CommandSnippet? = null,
     val pendingStartupCommand: PendingStartupCommand? = null,
     val tabOptionsTarget: WorkspaceTab? = null,
+    val editingServer: SshConnectionProfile? = null,
     val serverPickerTargetPaneId: String? = null,
     val pendingCredentialPrompt: PendingCredentialPrompt? = null,
     val showTunnelsDialog: Boolean = false,
@@ -94,6 +95,7 @@ class WorkspaceViewModel(
         val pendingSnippetConfirm: CommandSnippet? = null,
         val pendingStartupCommand: PendingStartupCommand? = null,
         val tabOptionsTargetId: String? = null,
+        val editingServer: SshConnectionProfile? = null,
         val serverPickerTargetPaneId: String? = null,
         val pendingCredentialPrompt: PendingCredentialPrompt? = null,
         val showTunnelsDialog: Boolean = false,
@@ -146,6 +148,7 @@ class WorkspaceViewModel(
             pendingSnippetConfirm = local.pendingSnippetConfirm,
             pendingStartupCommand = local.pendingStartupCommand,
             tabOptionsTarget = selectedWorkspace?.tabs?.firstOrNull { it.id == local.tabOptionsTargetId },
+            editingServer = local.editingServer,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
             pendingCredentialPrompt = local.pendingCredentialPrompt,
             showTunnelsDialog = local.showTunnelsDialog,
@@ -488,6 +491,56 @@ class WorkspaceViewModel(
                 serverPickerTargetPaneId = null,
                 pendingCredentialPrompt = PendingCredentialPrompt(paneId = paneId, profile = profile),
             )
+        }
+    }
+
+    fun openEditServer(profile: SshConnectionProfile) {
+        localUi.update { it.copy(editingServer = profile) }
+    }
+
+    fun dismissEditServer() {
+        localUi.update { it.copy(editingServer = null) }
+    }
+
+    fun saveEditedServer(
+        original: SshConnectionProfile,
+        name: String,
+        hostname: String,
+        port: Int,
+        username: String,
+        password: String?,
+        selectedKey: SshKeyMetadata?,
+        transportConfig: TransportConfig,
+    ) {
+        viewModelScope.launch {
+            val trimmedHost = hostname.trim()
+            val updatedAuth = when {
+                selectedKey != null -> AuthenticationConfig.PrivateKey(
+                    keyId = selectedKey.credentialId,
+                    passphraseCredentialId = selectedKey.passphraseCredentialId,
+                )
+                !password.isNullOrEmpty() -> {
+                    val credId = "cred-${UUID.randomUUID()}"
+                    credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
+                    AuthenticationConfig.Password(credentialId = credId)
+                }
+                else -> original.authentication
+            }
+            val resolvedTransport = when (transportConfig) {
+                is TransportConfig.Cloudflared -> TransportConfig.Cloudflared(hostname = trimmedHost)
+                else -> transportConfig
+            }
+            val updated = original.copy(
+                name = name.trim().ifBlank { "${username.trim()}@$trimmedHost" },
+                hostname = trimmedHost,
+                port = port,
+                username = username.trim().ifBlank { original.username },
+                authentication = updatedAuth,
+                transport = resolvedTransport,
+                updatedAt = System.currentTimeMillis(),
+            )
+            serverRepository.upsertServer(updated)
+            localUi.update { it.copy(editingServer = null) }
         }
     }
 

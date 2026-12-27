@@ -83,6 +83,7 @@ fun WorkspaceScreen(
             supportsCloudflared = state.supportsCloudflared,
             importStatusMessage = state.importStatusMessage,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
+            onEditServer = viewModel::openEditServer,
             onEditServerCredentials = { profile -> viewModel.promptCredentialsForServer(targetPaneId, profile) },
             onCreateAndConnect = { name, host, port, user, pass, key, transport ->
                 viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, key, transport)
@@ -90,6 +91,19 @@ fun WorkspaceScreen(
             onImportKey = viewModel::importSshKey,
             onImportConfig = viewModel::importOpenSshConfig,
             onDismiss = viewModel::dismissServerPicker,
+        )
+    }
+
+    state.editingServer?.let { server ->
+        EditServerDialog(
+            server = server,
+            allServers = state.servers,
+            sshKeys = state.sshKeys,
+            supportsCloudflared = state.supportsCloudflared,
+            onSave = { name, host, port, user, pass, key, transport ->
+                viewModel.saveEditedServer(server, name, host, port, user, pass, key, transport)
+            },
+            onDismiss = viewModel::dismissEditServer,
         )
     }
 
@@ -564,6 +578,7 @@ private fun ServerPickerDialog(
     supportsCloudflared: Boolean,
     importStatusMessage: String?,
     onSelectServer: (SshConnectionProfile) -> Unit,
+    onEditServer: (SshConnectionProfile) -> Unit,
     onEditServerCredentials: (SshConnectionProfile) -> Unit,
     onCreateAndConnect: (
         name: String,
@@ -667,6 +682,9 @@ private fun ServerPickerDialog(
                                     style = MaterialTheme.typography.bodyMedium,
                                     modifier = Modifier.weight(1f),
                                 )
+                                TextButton(onClick = { onEditServer(server) }) {
+                                    Text("Edit")
+                                }
                                 TextButton(onClick = { onEditServerCredentials(server) }) {
                                     Text("Key/Pass")
                                 }
@@ -1239,6 +1257,226 @@ private fun CredentialPromptDialog(
             ) {
                 Text("Save & Connect")
             }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun EditServerDialog(
+    server: SshConnectionProfile,
+    allServers: List<SshConnectionProfile>,
+    sshKeys: List<SshKeyMetadata>,
+    supportsCloudflared: Boolean,
+    onSave: (
+        name: String,
+        host: String,
+        port: Int,
+        user: String,
+        pass: String?,
+        selectedKey: SshKeyMetadata?,
+        transport: TransportConfig,
+    ) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(server.id) { mutableStateOf(server.name) }
+    var host by remember(server.id) { mutableStateOf(server.hostname) }
+    var port by remember(server.id) { mutableStateOf(server.port.toString()) }
+    var user by remember(server.id) { mutableStateOf(server.username) }
+    var password by remember(server.id) { mutableStateOf("") }
+    var transportMode by remember(server.id) {
+        mutableStateOf(
+            when (server.transport) {
+                is TransportConfig.Cloudflared -> "cloudflared"
+                is TransportConfig.Socks5 -> "socks5"
+                is TransportConfig.HttpConnect -> "http"
+                is TransportConfig.JumpHost -> "jump"
+                is TransportConfig.Direct -> "direct"
+            },
+        )
+    }
+    var proxyHost by remember(server.id) {
+        mutableStateOf(
+            when (val t = server.transport) {
+                is TransportConfig.Socks5 -> t.proxyHost
+                is TransportConfig.HttpConnect -> t.proxyHost
+                else -> ""
+            },
+        )
+    }
+    var proxyPort by remember(server.id) {
+        mutableStateOf(
+            when (val t = server.transport) {
+                is TransportConfig.Socks5 -> t.proxyPort.toString()
+                is TransportConfig.HttpConnect -> t.proxyPort.toString()
+                else -> "1080"
+            },
+        )
+    }
+    var jumpProfileId by remember(server.id) {
+        mutableStateOf((server.transport as? TransportConfig.JumpHost)?.jumpProfileId)
+    }
+    var useKeyAuth by remember(server.id) {
+        mutableStateOf(server.authentication is com.baguse.sshworkspace.domain.connection.AuthenticationConfig.PrivateKey)
+    }
+    var selectedKeyId by remember(server.id) {
+        val currentCred = (server.authentication as? com.baguse.sshworkspace.domain.connection.AuthenticationConfig.PrivateKey)?.keyId
+        mutableStateOf(sshKeys.firstOrNull { it.credentialId == currentCred }?.id ?: sshKeys.firstOrNull()?.id)
+    }
+    val selectedKey = sshKeys.firstOrNull { it.id == selectedKeyId } ?: sshKeys.firstOrNull()
+    val jumpCandidates = allServers.filter { it.id != server.id }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Connection") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AccessoryChip("Direct TCP", transportMode == "direct") { transportMode = "direct" }
+                    if (supportsCloudflared) {
+                        AccessoryChip("Cloudflare", transportMode == "cloudflared") { transportMode = "cloudflared" }
+                    }
+                    AccessoryChip("SOCKS5", transportMode == "socks5") { transportMode = "socks5" }
+                    AccessoryChip("HTTP", transportMode == "http") { transportMode = "http" }
+                    if (jumpCandidates.isNotEmpty()) {
+                        AccessoryChip("Jump", transportMode == "jump") { transportMode = "jump" }
+                    }
+                }
+                if (transportMode == "socks5" || transportMode == "http") {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        OutlinedTextField(
+                            value = proxyHost,
+                            onValueChange = { proxyHost = it },
+                            label = { Text("Proxy Host") },
+                            singleLine = true,
+                            modifier = Modifier.weight(3f),
+                        )
+                        OutlinedTextField(
+                            value = proxyPort,
+                            onValueChange = { proxyPort = it.filter(Char::isDigit) },
+                            label = { Text("Port") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else if (transportMode == "jump" && jumpCandidates.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        jumpCandidates.forEach { jump ->
+                            val selected = (jumpProfileId ?: jumpCandidates.first().id) == jump.id
+                            AccessoryChip("via ${jump.name}", selected) { jumpProfileId = jump.id }
+                        }
+                    }
+                }
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text("Host") },
+                        singleLine = true,
+                        modifier = Modifier.weight(3f),
+                    )
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { port = it.filter(Char::isDigit) },
+                        label = { Text("Port") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccessoryChip("Password", !useKeyAuth) { useKeyAuth = false }
+                    AccessoryChip("SSH Key", useKeyAuth) { useKeyAuth = true }
+                }
+                if (useKeyAuth) {
+                    if (sshKeys.isEmpty()) {
+                        Text(
+                            text = "No SSH keys stored yet. Import or generate one first.",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else {
+                        Row(
+                            modifier = Modifier.horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            sshKeys.forEach { key ->
+                                AccessoryChip(
+                                    label = "${key.name} (${key.algorithm})",
+                                    active = key.id == selectedKey?.id,
+                                ) { selectedKeyId = key.id }
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("New Password (leave blank to keep)") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (host.isNotBlank() && user.isNotBlank()) {
+                        val transport = when (transportMode) {
+                            "cloudflared" -> TransportConfig.Cloudflared(hostname = host.trim())
+                            "socks5" -> TransportConfig.Socks5(
+                                proxyHost = proxyHost.trim(),
+                                proxyPort = proxyPort.toIntOrNull() ?: 1080,
+                            )
+                            "http" -> TransportConfig.HttpConnect(
+                                proxyHost = proxyHost.trim(),
+                                proxyPort = proxyPort.toIntOrNull() ?: 8080,
+                            )
+                            "jump" -> TransportConfig.JumpHost(
+                                jumpProfileId = jumpProfileId ?: jumpCandidates.firstOrNull()?.id.orEmpty(),
+                            )
+                            else -> TransportConfig.Direct
+                        }
+                        onSave(
+                            name,
+                            host,
+                            port.toIntOrNull() ?: 22,
+                            user,
+                            password.ifEmpty { null },
+                            if (useKeyAuth) selectedKey else null,
+                            transport,
+                        )
+                    }
+                },
+            ) { Text("Save") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }

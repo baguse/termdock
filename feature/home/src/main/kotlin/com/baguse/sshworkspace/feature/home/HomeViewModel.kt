@@ -152,6 +152,28 @@ class HomeViewModel(
         }
     }
 
+    fun updateServer(
+        original: SshConnectionProfile,
+        name: String,
+        hostname: String,
+        port: Int,
+        username: String,
+    ) {
+        val trimmedHost = hostname.trim()
+        if (trimmedHost.isEmpty()) return
+        viewModelScope.launch {
+            serverRepository.upsertServer(
+                original.copy(
+                    name = name.trim().ifBlank { "${username.trim()}@$trimmedHost" },
+                    hostname = trimmedHost,
+                    port = port,
+                    username = username.trim().ifBlank { original.username },
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
     fun createGroup(name: String) {
         val trimmed = name.trim()
         if (trimmed.isEmpty()) return

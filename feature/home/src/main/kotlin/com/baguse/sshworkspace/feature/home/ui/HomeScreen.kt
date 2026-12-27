@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.domain.connection.ServerGroup
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
@@ -52,6 +54,7 @@ fun HomeScreen(
     var showNewGroup by remember { mutableStateOf(false) }
     var showMultiExec by remember { mutableStateOf(false) }
     var groupAssignTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
+    var editServerTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
 
     if (showNewWorkspace) {
         SingleNameDialog(
@@ -97,6 +100,17 @@ fun HomeScreen(
             onRun = viewModel::runMultiServerCommand,
             onCancel = viewModel::cancelMultiExec,
             onDismiss = { showMultiExec = false },
+        )
+    }
+
+    editServerTarget?.let { target ->
+        EditServerBasicDialog(
+            server = target,
+            onSave = { name, host, port, user ->
+                viewModel.updateServer(target, name, host, port, user)
+                editServerTarget = null
+            },
+            onDismiss = { editServerTarget = null },
         )
     }
 
@@ -216,6 +230,7 @@ fun HomeScreen(
                             server = server,
                             groupName = groupName,
                             onConnect = { onConnectServer(server) },
+                            onEdit = { editServerTarget = server },
                             onToggleFavorite = { viewModel.toggleFavorite(server) },
                             onAssignGroup = { groupAssignTarget = server },
                             onDelete = { viewModel.deleteServer(server.id) },
@@ -271,6 +286,7 @@ private fun ServerRow(
     server: SshConnectionProfile,
     groupName: String?,
     onConnect: () -> Unit,
+    onEdit: () -> Unit,
     onToggleFavorite: () -> Unit,
     onAssignGroup: () -> Unit,
     onDelete: () -> Unit,
@@ -300,6 +316,7 @@ private fun ServerRow(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 HomeChip(if (server.isFavorite) "★" else "☆", onToggleFavorite)
+                HomeChip("Edit", onEdit)
                 HomeChip("Group", onAssignGroup)
                 HomeChip("Del", onDelete)
             }
@@ -474,6 +491,70 @@ private fun MultiExecDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun EditServerBasicDialog(
+    server: SshConnectionProfile,
+    onSave: (name: String, host: String, port: Int, user: String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(server.id) { mutableStateOf(server.name) }
+    var host by remember(server.id) { mutableStateOf(server.hostname) }
+    var port by remember(server.id) { mutableStateOf(server.port.toString()) }
+    var user by remember(server.id) { mutableStateOf(server.username) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Edit Server") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedTextField(
+                        value = host,
+                        onValueChange = { host = it },
+                        label = { Text("Host") },
+                        singleLine = true,
+                        modifier = Modifier.weight(3f),
+                    )
+                    OutlinedTextField(
+                        value = port,
+                        onValueChange = { port = it.filter(Char::isDigit) },
+                        label = { Text("Port") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                OutlinedTextField(
+                    value = user,
+                    onValueChange = { user = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (host.isNotBlank() && user.isNotBlank()) {
+                        onSave(name, host, port.toIntOrNull() ?: 22, user)
+                    }
+                },
+            ) { Text("Save") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }
