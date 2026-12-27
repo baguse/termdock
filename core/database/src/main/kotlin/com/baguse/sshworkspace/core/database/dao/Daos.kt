@@ -3,6 +3,7 @@ package com.baguse.sshworkspace.core.database.dao
 import androidx.room.Dao
 import androidx.room.Query
 import androidx.room.Upsert
+import com.baguse.sshworkspace.core.database.entity.CommandSnippetEntity
 import com.baguse.sshworkspace.core.database.entity.KnownHostEntity
 import com.baguse.sshworkspace.core.database.entity.ServerEntity
 import com.baguse.sshworkspace.core.database.entity.ServerGroupEntity
@@ -74,4 +75,16 @@ interface SshKeyDao {
 
     @Query("DELETE FROM ssh_keys WHERE id = :id")
     suspend fun deleteKey(id: String)
+}
+
+@Dao
+interface CommandSnippetDao {
+    @Query("SELECT * FROM command_snippets ORDER BY isFavorite DESC, name ASC")
+    fun observeSnippets(): Flow<List<CommandSnippetEntity>>
+
+    @Upsert
+    suspend fun upsertSnippet(entity: CommandSnippetEntity)
+
+    @Query("DELETE FROM command_snippets WHERE id = :id")
+    suspend fun deleteSnippet(id: String)
 }

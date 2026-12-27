@@ -57,6 +57,24 @@ class WorkspaceSessionCoordinator(
     @Volatile
     private var ctrlOneShotForPane: String? = null
 
+    @Volatile
+    private var broadcastTargets: Set<String> = emptySet()
+
+    fun setBroadcastTargets(paneIds: Set<String>) {
+        broadcastTargets = paneIds
+    }
+
+    fun writeRawCommand(paneId: String, command: String) {
+        val runtime = runtimes[paneId] ?: return
+        val shell = runtime.shell ?: return
+        scope.launch(dispatchers.io) {
+            runCatching {
+                shell.stdin.write(command.toByteArray(Charsets.UTF_8))
+                shell.stdin.flush()
+            }
+        }
+    }
+
     fun getOrCreateTerminal(paneId: String): TermlibTerminalAdapter =
         runtimes.computeIfAbsent(paneId) {
             PaneRuntime(adapter = TermlibTerminalAdapter())
@@ -170,9 +188,16 @@ class WorkspaceSessionCoordinator(
                 } else {
                     bytes
                 }
-                runCatching {
-                    shell.stdin.write(payload)
-                    shell.stdin.flush()
+                val targets = if (broadcastTargets.isNotEmpty() && paneId in broadcastTargets) {
+                    broadcastTargets.mapNotNull { runtimes[it]?.shell }
+                } else {
+                    listOf(shell)
+                }
+                targets.forEach { targetShell ->
+                    runCatching {
+                        targetShell.stdin.write(payload)
+                        targetShell.stdin.flush()
+                    }
                 }
             }
         }

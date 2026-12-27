@@ -11,8 +11,10 @@ import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.connection.SshKeyRepository
 import com.baguse.sshworkspace.domain.connection.TransportConfig
+import com.baguse.sshworkspace.domain.workspace.CommandSnippet
 import com.baguse.sshworkspace.domain.workspace.PaneNode
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
+import com.baguse.sshworkspace.domain.workspace.SnippetRepository
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.Workspace
 import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
@@ -34,10 +36,15 @@ data class WorkspaceUiState(
     val workspace: Workspace? = null,
     val servers: List<SshConnectionProfile> = emptyList(),
     val sshKeys: List<SshKeyMetadata> = emptyList(),
+    val snippets: List<CommandSnippet> = emptyList(),
     val paneStates: Map<String, PaneConnectionState> = emptyMap(),
     val activeForwards: Map<String, List<ActivePortForward>> = emptyMap(),
     val ctrlActive: Boolean = false,
     val altActive: Boolean = false,
+    val broadcastEnabled: Boolean = false,
+    val showBroadcastConfirm: Boolean = false,
+    val showCommandPalette: Boolean = false,
+    val pendingSnippetConfirm: CommandSnippet? = null,
     val serverPickerTargetPaneId: String? = null,
     val showTunnelsDialog: Boolean = false,
     val supportsCloudflared: Boolean = false,
@@ -48,6 +55,7 @@ class WorkspaceViewModel(
     private val workspaceRepository: WorkspaceRepository,
     private val serverRepository: ServerRepository,
     private val sshKeyRepository: SshKeyRepository,
+    private val snippetRepository: SnippetRepository,
     private val credentialStore: CredentialStore,
     private val connectorRegistry: ConnectorRegistry,
     val coordinator: WorkspaceSessionCoordinator,
@@ -58,6 +66,10 @@ class WorkspaceViewModel(
     private data class LocalUiState(
         val ctrlActive: Boolean = false,
         val altActive: Boolean = false,
+        val broadcastEnabled: Boolean = false,
+        val showBroadcastConfirm: Boolean = false,
+        val showCommandPalette: Boolean = false,
+        val pendingSnippetConfirm: CommandSnippet? = null,
         val serverPickerTargetPaneId: String? = null,
         val showTunnelsDialog: Boolean = false,
         val importStatusMessage: String? = null,
@@ -67,6 +79,7 @@ class WorkspaceViewModel(
         workspaceRepository.observeWorkspaces(),
         serverRepository.observeServers(),
         sshKeyRepository.observeKeys(),
+        snippetRepository.observeSnippets(),
         coordinator.paneStates,
         coordinator.activeForwards,
         localUi,
@@ -78,18 +91,25 @@ class WorkspaceViewModel(
         @Suppress("UNCHECKED_CAST")
         val sshKeys = values[2] as List<SshKeyMetadata>
         @Suppress("UNCHECKED_CAST")
-        val paneStates = values[3] as Map<String, PaneConnectionState>
+        val snippets = values[3] as List<CommandSnippet>
         @Suppress("UNCHECKED_CAST")
-        val activeForwards = values[4] as Map<String, List<ActivePortForward>>
-        val local = values[5] as LocalUiState
+        val paneStates = values[4] as Map<String, PaneConnectionState>
+        @Suppress("UNCHECKED_CAST")
+        val activeForwards = values[5] as Map<String, List<ActivePortForward>>
+        val local = values[6] as LocalUiState
         WorkspaceUiState(
             workspace = workspaces.firstOrNull(),
             servers = servers,
             sshKeys = sshKeys,
+            snippets = snippets,
             paneStates = paneStates,
             activeForwards = activeForwards,
             ctrlActive = local.ctrlActive,
             altActive = local.altActive,
+            broadcastEnabled = local.broadcastEnabled,
+            showBroadcastConfirm = local.showBroadcastConfirm,
+            showCommandPalette = local.showCommandPalette,
+            pendingSnippetConfirm = local.pendingSnippetConfirm,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
             showTunnelsDialog = local.showTunnelsDialog,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
@@ -129,6 +149,14 @@ class WorkspaceViewModel(
                 )
                 workspaceRepository.upsertWorkspace(defaultWorkspace)
             }
+            if (snippetRepository.observeSnippets().first().isEmpty()) {
+                listOf(
+                    CommandSnippet("s1", "Docker PS", "docker ps", "Docker"),
+                    CommandSnippet("s2", "Disk Usage", "df -h", "System"),
+                    CommandSnippet("s3", "Memory Usage", "free -h", "System"),
+                    CommandSnippet("s4", "Restart Nginx", "sudo systemctl restart nginx", "Services", requiresConfirmation = true),
+                ).forEach { snippetRepository.upsertSnippet(it) }
+            }
         }
     }
 
@@ -159,6 +187,73 @@ class WorkspaceViewModel(
     fun closeActiveTab() {
         val activeId = uiState.value.workspace?.activeTabId ?: return
         closeTab(activeId)
+    }
+
+    fun openCommandPalette() = localUi.update { it.copy(showCommandPalette = true) }
+    fun dismissCommandPalette() = localUi.update { it.copy(showCommandPalette = false) }
+
+    fun requestBroadcastEnable() {
+        if (localUi.value.broadcastEnabled) {
+            disableBroadcast()
+        } else {
+            localUi.update { it.copy(showBroadcastConfirm = true, showCommandPalette = false) }
+        }
+    }
+
+    fun confirmBroadcastEnable() {
+        val tab = activeTab() ?: return
+        val paneIds = PaneTreeOps.collectPaneIds(tab.rootPane).toSet()
+        coordinator.setBroadcastTargets(paneIds)
+        localUi.update { it.copy(broadcastEnabled = true, showBroadcastConfirm = false) }
+    }
+
+    fun dismissBroadcastConfirm() {
+        localUi.update { it.copy(showBroadcastConfirm = false) }
+    }
+
+    fun disableBroadcast() {
+        coordinator.setBroadcastTargets(emptySet())
+        localUi.update { it.copy(broadcastEnabled = false, showBroadcastConfirm = false) }
+    }
+
+    fun runSnippet(snippet: CommandSnippet, confirmed: Boolean = false) {
+        if (snippet.requiresConfirmation && !confirmed) {
+            localUi.update { it.copy(pendingSnippetConfirm = snippet, showCommandPalette = false) }
+            return
+        }
+        localUi.update { it.copy(pendingSnippetConfirm = null, showCommandPalette = false) }
+        val focused = focusedPaneId() ?: return
+        val payload = if (snippet.command.endsWith("\n")) snippet.command else "${snippet.command}\n"
+        if (localUi.value.broadcastEnabled) {
+            val tab = activeTab() ?: return
+            PaneTreeOps.collectPaneIds(tab.rootPane).forEach { id ->
+                coordinator.writeRawCommand(id, payload)
+            }
+        } else {
+            coordinator.writeRawCommand(focused, payload)
+        }
+    }
+
+    fun dismissSnippetConfirm() {
+        localUi.update { it.copy(pendingSnippetConfirm = null) }
+    }
+
+    fun saveSnippet(name: String, command: String, requiresConfirmation: Boolean) {
+        viewModelScope.launch {
+            snippetRepository.upsertSnippet(
+                CommandSnippet(
+                    id = UUID.randomUUID().toString(),
+                    name = name.trim(),
+                    command = command.trim(),
+                    requiresConfirmation = requiresConfirmation,
+                ),
+            )
+        }
+    }
+
+    private fun activeTab(): WorkspaceTab? {
+        val ws = uiState.value.workspace ?: return null
+        return ws.tabs.firstOrNull { it.id == ws.activeTabId } ?: ws.tabs.firstOrNull()
     }
 
     fun createTab() = updateWorkspace { ws ->

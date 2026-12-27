@@ -1,8 +1,10 @@
 package com.baguse.sshworkspace.core.database.repository
 
+import com.baguse.sshworkspace.core.database.dao.CommandSnippetDao
 import com.baguse.sshworkspace.core.database.dao.ServerDao
 import com.baguse.sshworkspace.core.database.dao.SshKeyDao
 import com.baguse.sshworkspace.core.database.dao.WorkspaceDao
+import com.baguse.sshworkspace.core.database.entity.CommandSnippetEntity
 import com.baguse.sshworkspace.core.database.entity.ServerEntity
 import com.baguse.sshworkspace.core.database.entity.ServerGroupEntity
 import com.baguse.sshworkspace.core.database.entity.SshKeyEntity
@@ -15,6 +17,8 @@ import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.connection.SshKeyRepository
 import com.baguse.sshworkspace.domain.connection.TerminalSettings
 import com.baguse.sshworkspace.domain.connection.TransportConfig
+import com.baguse.sshworkspace.domain.workspace.CommandSnippet
+import com.baguse.sshworkspace.domain.workspace.SnippetRepository
 import com.baguse.sshworkspace.domain.workspace.Workspace
 import com.baguse.sshworkspace.domain.workspace.WorkspaceRepository
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
@@ -178,5 +182,41 @@ internal class RoomSshKeyRepository(
 
     override suspend fun deleteKey(id: String) {
         dao.deleteKey(id)
+    }
+}
+
+internal class RoomSnippetRepository(
+    private val dao: CommandSnippetDao,
+) : SnippetRepository {
+
+    override fun observeSnippets(): Flow<List<CommandSnippet>> =
+        dao.observeSnippets().map { list ->
+            list.map {
+                CommandSnippet(
+                    id = it.id,
+                    name = it.name,
+                    command = it.command,
+                    category = it.category,
+                    isFavorite = it.isFavorite,
+                    requiresConfirmation = it.requiresConfirmation,
+                )
+            }
+        }
+
+    override suspend fun upsertSnippet(snippet: CommandSnippet) {
+        dao.upsertSnippet(
+            CommandSnippetEntity(
+                id = snippet.id,
+                name = snippet.name,
+                command = snippet.command,
+                category = snippet.category,
+                isFavorite = snippet.isFavorite,
+                requiresConfirmation = snippet.requiresConfirmation,
+            ),
+        )
+    }
+
+    override suspend fun deleteSnippet(id: String) {
+        dao.deleteSnippet(id)
     }
 }

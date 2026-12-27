@@ -59,3 +59,13 @@ data class SshKeyEntity(
     val passphraseCredentialId: String?,
     val createdAt: Long,
 )
+
+@Entity(tableName = "command_snippets")
+data class CommandSnippetEntity(
+    @PrimaryKey val id: String,
+    val name: String,
+    val command: String,
+    val category: String,
+    val isFavorite: Boolean,
+    val requiresConfirmation: Boolean,
+)

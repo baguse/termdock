@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.connection.TransportConfig
+import com.baguse.sshworkspace.domain.workspace.CommandSnippet
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
@@ -89,6 +90,57 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showBroadcastConfirm) {
+        AlertDialog(
+            onDismissRequest = viewModel::dismissBroadcastConfirm,
+            title = { Text("Enable Broadcast Input?") },
+            text = {
+                Text("Keystrokes will be sent to ALL connected panes in the active tab. Use with caution on production servers.")
+            },
+            confirmButton = {
+                Button(onClick = viewModel::confirmBroadcastEnable) { Text("Enable") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissBroadcastConfirm) { Text("Cancel") }
+            },
+        )
+    }
+
+    state.pendingSnippetConfirm?.let { snippet ->
+        AlertDialog(
+            onDismissRequest = viewModel::dismissSnippetConfirm,
+            title = { Text("Confirm Command") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(snippet.name, style = MaterialTheme.typography.titleMedium)
+                    Text(snippet.command, style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.runSnippet(snippet, confirmed = true) }) { Text("Execute") }
+            },
+            dismissButton = {
+                TextButton(onClick = viewModel::dismissSnippetConfirm) { Text("Cancel") }
+            },
+        )
+    }
+
+    if (state.showCommandPalette) {
+        CommandPaletteDialog(
+            snippets = state.snippets,
+            broadcastEnabled = state.broadcastEnabled,
+            onNewTab = { viewModel.dismissCommandPalette(); viewModel.createTab() },
+            onSplitH = { viewModel.dismissCommandPalette(); viewModel.splitFocusedPane(SplitDirection.HORIZONTAL) },
+            onSplitV = { viewModel.dismissCommandPalette(); viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
+            onOpenTunnels = { viewModel.dismissCommandPalette(); viewModel.openTunnelsDialog() },
+            onOpenFiles = { viewModel.dismissCommandPalette(); onOpenFiles() },
+            onToggleBroadcast = viewModel::requestBroadcastEnable,
+            onRunSnippet = { viewModel.runSnippet(it) },
+            onSaveSnippet = viewModel::saveSnippet,
+            onDismiss = viewModel::dismissCommandPalette,
+        )
+    }
+
     Scaffold(
         modifier = Modifier
             .fillMaxSize()
@@ -110,6 +162,10 @@ fun WorkspaceScreen(
                         }
                         event.isShiftPressed && event.key == Key.E -> {
                             viewModel.splitFocusedPane(SplitDirection.VERTICAL)
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.P -> {
+                            viewModel.openCommandPalette()
                             true
                         }
                         event.isShiftPressed && event.key == Key.Tab -> {
@@ -144,7 +200,31 @@ fun WorkspaceScreen(
                     onSplitVertical = { viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
                     onOpenTunnels = viewModel::openTunnelsDialog,
                     onOpenFiles = onOpenFiles,
+                    onOpenPalette = viewModel::openCommandPalette,
                 )
+
+                if (state.broadcastEnabled) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(MaterialTheme.colorScheme.error)
+                            .padding(horizontal = 12.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "BROADCAST INPUT ACTIVE — typing sends to all panes",
+                            color = MaterialTheme.colorScheme.onError,
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                        Text(
+                            text = "Disable",
+                            color = MaterialTheme.colorScheme.onError,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.clickable(onClick = viewModel::disableBroadcast),
+                        )
+                    }
+                }
 
                 val paneCount = PaneTreeOps.collectPaneIds(activeTab.rootPane).size
                 Box(
@@ -191,6 +271,7 @@ private fun WorkspaceTabBar(
     onSplitVertical: () -> Unit,
     onOpenTunnels: () -> Unit,
     onOpenFiles: () -> Unit,
+    onOpenPalette: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -290,6 +371,17 @@ private fun WorkspaceTabBar(
             ) {
                 Text(
                     text = "Files",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.clickable(onClick = onOpenPalette),
+            ) {
+                Text(
+                    text = "Cmd",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -727,6 +819,135 @@ private fun TunnelsDialog(
             TextButton(onClick = onDismiss) {
                 Text("Close")
             }
+        },
+    )
+}
+
+@Composable
+private fun CommandPaletteDialog(
+    snippets: List<CommandSnippet>,
+    broadcastEnabled: Boolean,
+    onNewTab: () -> Unit,
+    onSplitH: () -> Unit,
+    onSplitV: () -> Unit,
+    onOpenTunnels: () -> Unit,
+    onOpenFiles: () -> Unit,
+    onToggleBroadcast: () -> Unit,
+    onRunSnippet: (CommandSnippet) -> Unit,
+    onSaveSnippet: (name: String, command: String, requiresConfirmation: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var showNewSnippet by remember { mutableStateOf(false) }
+    var snippetName by remember { mutableStateOf("") }
+    var snippetCmd by remember { mutableStateOf("") }
+
+    val actions = listOf(
+        "New Tab (Ctrl+Shift+T)" to onNewTab,
+        "Split Horizontally (Ctrl+Shift+D)" to onSplitH,
+        "Split Vertically (Ctrl+Shift+E)" to onSplitV,
+        "Open Port Forwarding Tunnels" to onOpenTunnels,
+        "Open SFTP File Manager" to onOpenFiles,
+        (if (broadcastEnabled) "Disable Broadcast Input" else "Enable Broadcast Input") to onToggleBroadcast,
+    ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) }
+
+    val filteredSnippets = snippets.filter {
+        query.isBlank() ||
+            it.name.contains(query, ignoreCase = true) ||
+            it.command.contains(query, ignoreCase = true)
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Command Palette & Snippets") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it },
+                    label = { Text("Search actions or snippets...") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                actions.forEach { (label, action) ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClick = action),
+                    ) {
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.padding(10.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text("Command Snippets", style = MaterialTheme.typography.titleMedium)
+                    TextButton(onClick = { showNewSnippet = !showNewSnippet }) {
+                        Text(if (showNewSnippet) "Hide" else "+ New Snippet")
+                    }
+                }
+                if (showNewSnippet) {
+                    OutlinedTextField(
+                        value = snippetName,
+                        onValueChange = { snippetName = it },
+                        label = { Text("Snippet Name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    OutlinedTextField(
+                        value = snippetCmd,
+                        onValueChange = { snippetCmd = it },
+                        label = { Text("Command") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Button(
+                        onClick = {
+                            if (snippetName.isNotBlank() && snippetCmd.isNotBlank()) {
+                                onSaveSnippet(snippetName, snippetCmd, false)
+                                snippetName = ""
+                                snippetCmd = ""
+                                showNewSnippet = false
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text("Save Snippet")
+                    }
+                }
+                filteredSnippets.forEach { snippet ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onRunSnippet(snippet) },
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp)) {
+                            Text(snippet.name, style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = snippet.command,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

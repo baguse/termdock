@@ -7,5 +7,5 @@ import org.koin.dsl.module
 
 val workspaceFeatureModule = module {
     single { WorkspaceSessionCoordinator(get(), get()) }
-    viewModel { WorkspaceViewModel(get(), get(), get(), get(), get(), get()) }
+    viewModel { WorkspaceViewModel(get(), get(), get(), get(), get(), get(), get()) }
 }
