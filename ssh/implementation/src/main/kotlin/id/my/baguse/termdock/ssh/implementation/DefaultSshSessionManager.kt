@@ -159,11 +159,12 @@ class DefaultSshSessionManager(
             is AuthenticationConfig.Password -> {
                 val password = secretResolver.resolve(auth.credentialId)
                     ?: throw SshException(SshError.AuthenticationFailed("Missing password credential"))
-                val chars = password.toCharArray()
                 client.auth(
                     profile.username,
-                    AuthPassword(PasswordUtils.createOneOff(chars)),
-                    AuthKeyboardInteractive(PasswordResponseProvider(PasswordUtils.createOneOff(chars))),
+                    AuthPassword(PasswordUtils.createOneOff(password.toCharArray())),
+                    AuthKeyboardInteractive(
+                        PasswordResponseProvider(PasswordUtils.createOneOff(password.toCharArray())),
+                    ),
                 )
             }
 
