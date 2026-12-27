@@ -93,9 +93,7 @@ class CloudflaredTransportProvider(
                                 authHandler.openAuthUrl(authUrl)
                             } else {
                                 ConnectionLogBuffer.log("Cloudflared", line)
-                                if (!line.contains("token=", ignoreCase = true)) {
-                                    Log.w("Cloudflared", line)
-                                }
+                                Log.w("Cloudflared", ConnectionLogBuffer.redact(line))
                             }
                         }
                     }

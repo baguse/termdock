@@ -49,7 +49,7 @@ object ConnectionLogBuffer {
         }
     }
 
-    internal fun redact(input: String): String {
+    fun redact(input: String): String {
         if (input.contains("PRIVATE KEY", ignoreCase = true)) {
             return "[REDACTED PRIVATE KEY]"
         }
