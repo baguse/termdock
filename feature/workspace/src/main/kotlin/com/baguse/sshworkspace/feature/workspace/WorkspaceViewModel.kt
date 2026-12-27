@@ -248,6 +248,16 @@ class WorkspaceViewModel(
         coordinator.startLocalForward(focused, localPort, remoteHost, remotePort)
     }
 
+    fun startRemoteForward(remotePort: Int, localHost: String, localPort: Int) {
+        val focused = focusedPaneId() ?: return
+        coordinator.startRemoteForward(focused, remotePort, localHost, localPort)
+    }
+
+    fun startDynamicForward(localPort: Int) {
+        val focused = focusedPaneId() ?: return
+        coordinator.startDynamicForward(focused, localPort)
+    }
+
     fun stopForward(forwardId: String) {
         val focused = focusedPaneId() ?: return
         coordinator.stopForward(focused, forwardId)

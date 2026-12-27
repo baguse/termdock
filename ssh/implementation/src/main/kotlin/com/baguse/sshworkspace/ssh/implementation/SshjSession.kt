@@ -24,11 +24,13 @@ import net.schmizz.sshj.connection.channel.direct.Parameters
 import net.schmizz.sshj.connection.channel.direct.Session
 import net.schmizz.sshj.connection.channel.forwarded.RemotePortForwarder
 import net.schmizz.sshj.connection.channel.forwarded.SocketForwardingConnectListener
+import java.io.DataInputStream
 import java.io.InputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.ServerSocket
+import java.net.Socket
 import java.util.UUID
 
 internal class SshjSession(
@@ -137,6 +139,69 @@ internal class SshjSession(
                 withContext(dispatchers.io) {
                     runCatching { client.remotePortForwarder.cancel(bound) }
                 }
+            }
+        }
+    }
+
+    override suspend fun startDynamicForward(
+        localHost: String,
+        localPort: Int,
+    ): ActivePortForward = withContext(dispatchers.io) {
+        val serverSocket = ServerSocket(localPort, 50, InetAddress.getByName(localHost))
+        val job: Job = forwardScope.launch {
+            while (!serverSocket.isClosed) {
+                val accepted = runCatching { serverSocket.accept() }.getOrNull() ?: break
+                launch { handleDynamicSocks5Client(accepted) }
+            }
+        }
+        object : ActivePortForward {
+            override val id: String = UUID.randomUUID().toString()
+            override val description: String = "D $localHost:$localPort (SOCKS5)"
+            override suspend fun close() {
+                withContext(dispatchers.io) {
+                    runCatching { serverSocket.close() }
+                    job.cancel()
+                }
+            }
+        }
+    }
+
+    private suspend fun handleDynamicSocks5Client(socket: Socket) = withContext(dispatchers.io) {
+        socket.use { sock ->
+            runCatching {
+                val input = DataInputStream(sock.getInputStream())
+                val out = sock.getOutputStream()
+                val ver = input.readUnsignedByte()
+                val nMethods = input.readUnsignedByte()
+                input.readNBytes(nMethods)
+                if (ver != 0x05) return@runCatching
+                out.write(byteArrayOf(0x05, 0x00))
+                out.flush()
+
+                val reqVer = input.readUnsignedByte()
+                val cmd = input.readUnsignedByte()
+                input.readUnsignedByte() // RSV
+                val atyp = input.readUnsignedByte()
+                if (reqVer != 0x05 || cmd != 0x01) return@runCatching
+
+                val targetHost = when (atyp) {
+                    0x01 -> InetAddress.getByAddress(input.readNBytes(4)).hostAddress ?: return@runCatching
+                    0x03 -> String(input.readNBytes(input.readUnsignedByte()), Charsets.UTF_8)
+                    0x04 -> InetAddress.getByAddress(input.readNBytes(16)).hostAddress ?: return@runCatching
+                    else -> return@runCatching
+                }
+                val targetPort = (input.readUnsignedByte() shl 8) or input.readUnsignedByte()
+
+                val direct = client.newDirectConnection(targetHost, targetPort)
+                out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
+                out.flush()
+
+                val upJob = forwardScope.launch {
+                    runCatching { input.copyTo(direct.outputStream) }
+                }
+                runCatching { direct.inputStream.copyTo(out) }
+                upJob.cancel()
+                runCatching { direct.close() }
             }
         }
     }

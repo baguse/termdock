@@ -155,6 +155,42 @@ class WorkspaceSessionCoordinator(
         }
     }
 
+    fun startRemoteForward(
+        paneId: String,
+        remotePort: Int,
+        localHost: String,
+        localPort: Int,
+    ) {
+        val runtime = runtimes[paneId] ?: return
+        val session = runtime.session ?: return
+        scope.launch {
+            runCatching {
+                val forward = session.startRemoteForward(
+                    remotePort = remotePort,
+                    localHost = localHost,
+                    localPort = localPort,
+                )
+                runtime.forwards.add(forward)
+                _activeForwards.update { it + (paneId to runtime.forwards.toList()) }
+            }
+        }
+    }
+
+    fun startDynamicForward(
+        paneId: String,
+        localPort: Int,
+    ) {
+        val runtime = runtimes[paneId] ?: return
+        val session = runtime.session ?: return
+        scope.launch {
+            runCatching {
+                val forward = session.startDynamicForward(localPort = localPort)
+                runtime.forwards.add(forward)
+                _activeForwards.update { it + (paneId to runtime.forwards.toList()) }
+            }
+        }
+    }
+
     fun stopForward(paneId: String, forwardId: String) {
         val runtime = runtimes[paneId] ?: return
         val target = runtime.forwards.firstOrNull { it.id == forwardId } ?: return

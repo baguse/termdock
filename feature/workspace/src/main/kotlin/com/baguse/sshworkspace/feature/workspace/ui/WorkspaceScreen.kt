@@ -106,6 +106,8 @@ fun WorkspaceScreen(
         TunnelsDialog(
             forwards = focusedPaneId?.let { state.activeForwards[it] }.orEmpty(),
             onStartLocalForward = viewModel::startLocalForward,
+            onStartRemoteForward = viewModel::startRemoteForward,
+            onStartDynamicForward = viewModel::startDynamicForward,
             onStopForward = viewModel::stopForward,
             onDismiss = viewModel::dismissTunnelsDialog,
         )
@@ -894,18 +896,26 @@ private fun ServerPickerDialog(
 private fun TunnelsDialog(
     forwards: List<ActivePortForward>,
     onStartLocalForward: (localPort: Int, remoteHost: String, remotePort: Int) -> Unit,
+    onStartRemoteForward: (remotePort: Int, localHost: String, localPort: Int) -> Unit,
+    onStartDynamicForward: (localPort: Int) -> Unit,
     onStopForward: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
-    var localPort by remember { mutableStateOf("8080") }
-    var remoteHost by remember { mutableStateOf("127.0.0.1") }
-    var remotePort by remember { mutableStateOf("3000") }
+    var mode by remember { mutableStateOf("L") }
+    var port1 by remember { mutableStateOf("8080") }
+    var destHost by remember { mutableStateOf("127.0.0.1") }
+    var port2 by remember { mutableStateOf("3000") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("Port Forwarding (-L)") },
+        title = { Text("Port Forwarding (-L / -R / -D)") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AccessoryChip("Local (-L)", mode == "L") { mode = "L" }
+                    AccessoryChip("Remote (-R)", mode == "R") { mode = "R" }
+                    AccessoryChip("Dynamic (-D)", mode == "D") { mode = "D"; port1 = "1080" }
+                }
                 if (forwards.isEmpty()) {
                     Text(
                         text = "No active tunnels on the focused pane.",
@@ -919,47 +929,63 @@ private fun TunnelsDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(fwd.description, style = MaterialTheme.typography.labelMedium)
+                            Text(fwd.description, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
                             TextButton(onClick = { onStopForward(fwd.id) }) {
                                 Text("Stop")
                             }
                         }
                     }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                if (mode == "D") {
                     OutlinedTextField(
-                        value = localPort,
-                        onValueChange = { localPort = it.filter(Char::isDigit) },
-                        label = { Text("Local") },
+                        value = port1,
+                        onValueChange = { port1 = it.filter(Char::isDigit) },
+                        label = { Text("Local SOCKS5 Port") },
                         singleLine = true,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier.fillMaxWidth(),
                     )
-                    OutlinedTextField(
-                        value = remoteHost,
-                        onValueChange = { remoteHost = it },
-                        label = { Text("Dest Host") },
-                        singleLine = true,
-                        modifier = Modifier.weight(2f),
-                    )
-                    OutlinedTextField(
-                        value = remotePort,
-                        onValueChange = { remotePort = it.filter(Char::isDigit) },
-                        label = { Text("Dest Port") },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        modifier = Modifier.weight(1f),
-                    )
+                } else {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedTextField(
+                            value = port1,
+                            onValueChange = { port1 = it.filter(Char::isDigit) },
+                            label = { Text(if (mode == "L") "Local" else "Remote") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = destHost,
+                            onValueChange = { destHost = it },
+                            label = { Text("Dest Host") },
+                            singleLine = true,
+                            modifier = Modifier.weight(2f),
+                        )
+                        OutlinedTextField(
+                            value = port2,
+                            onValueChange = { port2 = it.filter(Char::isDigit) },
+                            label = { Text("Dest Port") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
             }
         },
         confirmButton = {
             Button(
                 onClick = {
-                    val lp = localPort.toIntOrNull()
-                    val rp = remotePort.toIntOrNull()
-                    if (lp != null && rp != null && remoteHost.isNotBlank()) {
-                        onStartLocalForward(lp, remoteHost.trim(), rp)
+                    val p1 = port1.toIntOrNull() ?: return@Button
+                    when (mode) {
+                        "D" -> onStartDynamicForward(p1)
+                        "R" -> port2.toIntOrNull()?.let { p2 ->
+                            if (destHost.isNotBlank()) onStartRemoteForward(p1, destHost.trim(), p2)
+                        }
+                        else -> port2.toIntOrNull()?.let { p2 ->
+                            if (destHost.isNotBlank()) onStartLocalForward(p1, destHost.trim(), p2)
+                        }
                     }
                 },
             ) {

@@ -100,6 +100,11 @@ interface SshSession {
         localPort: Int,
     ): ActivePortForward
 
+    suspend fun startDynamicForward(
+        localHost: String = "127.0.0.1",
+        localPort: Int,
+    ): ActivePortForward
+
     suspend fun disconnect()
 }
 
