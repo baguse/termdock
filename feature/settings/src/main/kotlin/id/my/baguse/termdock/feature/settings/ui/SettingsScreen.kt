@@ -1,5 +1,7 @@
 package id.my.baguse.termdock.feature.settings.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -40,7 +43,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
@@ -55,9 +60,109 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val clipboard = LocalClipboardManager.current
+    val context = LocalContext.current
     var keyName by remember { mutableStateOf("") }
     var selectedAlgo by remember { mutableStateOf(GeneratedKeyAlgorithm.ED25519) }
     var pushTargetKey by remember { mutableStateOf<SshKeyMetadata?>(null) }
+    var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var showExportPassphraseDialog by remember { mutableStateOf(false) }
+    var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var backupPassphrase by remember { mutableStateOf("") }
+
+    val exportBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        val data = pendingExportBytes
+        pendingExportBytes = null
+        if (uri != null && data != null) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+            }
+        }
+    }
+
+    val importBackupLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            val bytes = runCatching {
+                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+            }.getOrNull()
+            if (bytes != null) {
+                backupPassphrase = ""
+                pendingImportBytes = bytes
+            }
+        }
+    }
+
+    if (showExportPassphraseDialog) {
+        AlertDialog(
+            onDismissRequest = { showExportPassphraseDialog = false },
+            title = { Text("Encrypt Backup") },
+            text = {
+                OutlinedTextField(
+                    value = backupPassphrase,
+                    onValueChange = { backupPassphrase = it },
+                    label = { Text("Backup Passphrase") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pass = backupPassphrase
+                        backupPassphrase = ""
+                        showExportPassphraseDialog = false
+                        viewModel.exportBackup(pass) { bytes ->
+                            pendingExportBytes = bytes
+                            exportBackupLauncher.launch("termdock-backup.tdkb")
+                        }
+                    },
+                    enabled = backupPassphrase.isNotEmpty(),
+                ) { Text("Export") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { showExportPassphraseDialog = false }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
+
+    pendingImportBytes?.let { bytesToImport ->
+        AlertDialog(
+            onDismissRequest = { pendingImportBytes = null },
+            title = { Text("Decrypt & Restore Backup") },
+            text = {
+                OutlinedTextField(
+                    value = backupPassphrase,
+                    onValueChange = { backupPassphrase = it },
+                    label = { Text("Backup Passphrase") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val pass = backupPassphrase
+                        backupPassphrase = ""
+                        pendingImportBytes = null
+                        viewModel.importBackup(bytesToImport, pass)
+                    },
+                    enabled = backupPassphrase.isNotEmpty(),
+                ) { Text("Restore") }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { pendingImportBytes = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 
     pushTargetKey?.let { keyToPush ->
         AlertDialog(
@@ -212,6 +317,34 @@ fun SettingsScreen(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+
+                item {
+                    HorizontalDivider()
+                    Text("Encrypted Backup & Restore", style = MaterialTheme.typography.titleMedium)
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                backupPassphrase = ""
+                                showExportPassphraseDialog = true
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Export Backup")
+                        }
+                        OutlinedButton(
+                            onClick = { importBackupLauncher.launch(arrayOf("*/*")) },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Import Backup")
                         }
                     }
                 }

@@ -1,6 +1,7 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
@@ -26,9 +27,11 @@ dependencies {
     implementation(project(":core:design-system"))
     implementation(project(":core:security"))
     implementation(project(":domain:connection"))
+    implementation(project(":domain:workspace"))
     implementation(project(":ssh:api"))
 
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.datastore.preferences)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.koin.android)

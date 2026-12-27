@@ -8,6 +8,8 @@ import id.my.baguse.termdock.domain.connection.ServerRepository
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.domain.connection.SshKeyRepository
+import id.my.baguse.termdock.domain.workspace.CommandSnippet
+import id.my.baguse.termdock.domain.workspace.SnippetRepository
 import id.my.baguse.termdock.ssh.api.SshSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -33,6 +35,7 @@ class SettingsViewModel(
     private val preferencesRepository: TerminalPreferencesRepository,
     private val sshKeyRepository: SshKeyRepository,
     private val serverRepository: ServerRepository,
+    private val snippetRepository: SnippetRepository,
     private val sshSessionManager: SshSessionManager,
     private val credentialStore: CredentialStore,
     private val dispatchers: AppDispatchers,
@@ -175,6 +178,63 @@ class SettingsViewModel(
             credentialStore.deleteSecret(key.credentialId)
             key.passphraseCredentialId?.let { credentialStore.deleteSecret(it) }
             sshKeyRepository.deleteKey(key.id)
+        }
+    }
+
+    fun exportBackup(passphrase: String, onEncrypted: (ByteArray) -> Unit) {
+        viewModelScope.launch {
+            runCatching {
+                val servers = serverRepository.observeServers().firstOrNull().orEmpty()
+                val snippets = snippetRepository.observeSnippets().firstOrNull().orEmpty().map {
+                    BackupSnippetDto(
+                        id = it.id,
+                        name = it.name,
+                        command = it.command,
+                        category = it.category,
+                        isFavorite = it.isFavorite,
+                        requiresConfirmation = it.requiresConfirmation,
+                    )
+                }
+                withContext(dispatchers.default) {
+                    BackupCrypto.encrypt(
+                        TermdockBackupBundle(servers = servers, snippets = snippets),
+                        passphrase,
+                    )
+                }
+            }.onSuccess { bytes ->
+                actionMessage.value = "Encrypted backup ready."
+                onEncrypted(bytes)
+            }.onFailure { e ->
+                actionMessage.value = "Backup export failed: ${e.message}"
+            }
+        }
+    }
+
+    fun importBackup(bytes: ByteArray, passphrase: String) {
+        viewModelScope.launch {
+            runCatching {
+                val bundle = withContext(dispatchers.default) {
+                    BackupCrypto.decrypt(bytes, passphrase)
+                }
+                bundle.servers.forEach { serverRepository.upsertServer(it) }
+                bundle.snippets.forEach { dto ->
+                    snippetRepository.upsertSnippet(
+                        CommandSnippet(
+                            id = dto.id,
+                            name = dto.name,
+                            command = dto.command,
+                            category = dto.category,
+                            isFavorite = dto.isFavorite,
+                            requiresConfirmation = dto.requiresConfirmation,
+                        ),
+                    )
+                }
+                bundle
+            }.onSuccess { bundle ->
+                actionMessage.value = "Restored ${bundle.servers.size} server(s) and ${bundle.snippets.size} snippet(s)."
+            }.onFailure { e ->
+                actionMessage.value = "Backup import failed: ${e.message ?: "Wrong passphrase or corrupt file"}"
+            }
         }
     }
 }
