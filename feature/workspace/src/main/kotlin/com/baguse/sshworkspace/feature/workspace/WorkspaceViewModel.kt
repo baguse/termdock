@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baguse.sshworkspace.core.security.CredentialStore
 import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
+import com.baguse.sshworkspace.domain.connection.ConnectorRegistry
 import com.baguse.sshworkspace.domain.connection.ServerRepository
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.TransportConfig
@@ -32,12 +33,14 @@ data class WorkspaceUiState(
     val ctrlActive: Boolean = false,
     val altActive: Boolean = false,
     val serverPickerTargetPaneId: String? = null,
+    val supportsCloudflared: Boolean = false,
 )
 
 class WorkspaceViewModel(
     private val workspaceRepository: WorkspaceRepository,
     private val serverRepository: ServerRepository,
     private val credentialStore: CredentialStore,
+    private val connectorRegistry: ConnectorRegistry,
     val coordinator: WorkspaceSessionCoordinator,
 ) : ViewModel() {
 
@@ -62,6 +65,7 @@ class WorkspaceViewModel(
             ctrlActive = local.ctrlActive,
             altActive = local.altActive,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
+            supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
         )
     }.stateIn(
         scope = viewModelScope,
@@ -201,19 +205,26 @@ class WorkspaceViewModel(
         port: Int,
         username: String,
         password: String,
+        useCloudflared: Boolean = false,
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
             val credId = "cred-${UUID.randomUUID()}"
             credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
+            val trimmedHost = hostname.trim()
+            val transport = if (useCloudflared) {
+                TransportConfig.Cloudflared(hostname = trimmedHost)
+            } else {
+                TransportConfig.Direct
+            }
             val profile = SshConnectionProfile(
                 id = UUID.randomUUID().toString(),
-                name = name.ifBlank { "$username@$hostname" },
-                hostname = hostname.trim(),
+                name = name.ifBlank { "$username@$trimmedHost" },
+                hostname = trimmedHost,
                 port = port,
                 username = username.trim(),
                 authentication = AuthenticationConfig.Password(credentialId = credId),
-                transport = TransportConfig.Direct,
+                transport = transport,
                 createdAt = now,
                 updatedAt = now,
             )

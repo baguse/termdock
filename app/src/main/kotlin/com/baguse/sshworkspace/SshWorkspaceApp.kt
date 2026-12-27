@@ -53,12 +53,6 @@ val appModule = module {
     single<AppDispatchers> { DefaultAppDispatchers() }
     single { DirectTcpTransportProvider(get()) }
     single { StreamTransportProvider() }
-    single<List<SshTransportProvider>> {
-        listOf(
-            get<DirectTcpTransportProvider>(),
-            get<StreamTransportProvider>(),
-        )
-    }
     single { HostTrustBridge() }
     single {
         val credentialStore: CredentialStore = get()

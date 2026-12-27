@@ -17,3 +17,4 @@
 bin/
 gen/
 out/
+integrations/cloudflared/src/main/jniLibs/

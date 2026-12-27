@@ -64,6 +64,7 @@ dependencies {
     implementation(project(":feature:workspace"))
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
+    "extendedImplementation"(project(":integrations:cloudflared"))
     implementation(project(":ssh:api"))
     implementation(project(":ssh:implementation"))
     implementation(project(":terminal-engine:api"))

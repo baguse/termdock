@@ -52,9 +52,10 @@ fun WorkspaceScreen(
     state.serverPickerTargetPaneId?.let { targetPaneId ->
         ServerPickerDialog(
             servers = state.servers,
+            supportsCloudflared = state.supportsCloudflared,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
-            onCreateAndConnect = { name, host, port, user, pass ->
-                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass)
+            onCreateAndConnect = { name, host, port, user, pass, useCloudflared ->
+                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, useCloudflared)
             },
             onDismiss = viewModel::dismissServerPicker,
         )
@@ -268,8 +269,9 @@ private fun AccessoryChip(
 @Composable
 private fun ServerPickerDialog(
     servers: List<SshConnectionProfile>,
+    supportsCloudflared: Boolean,
     onSelectServer: (SshConnectionProfile) -> Unit,
-    onCreateAndConnect: (name: String, host: String, port: Int, user: String, pass: String) -> Unit,
+    onCreateAndConnect: (name: String, host: String, port: Int, user: String, pass: String, useCloudflared: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember { mutableStateOf("") }
@@ -277,6 +279,7 @@ private fun ServerPickerDialog(
     var port by remember { mutableStateOf("22") }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
+    var useCloudflared by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -301,7 +304,13 @@ private fun ServerPickerDialog(
                         }
                     }
                 }
-                Text("New Direct TCP Server", style = MaterialTheme.typography.titleMedium)
+                Text("New Server", style = MaterialTheme.typography.titleMedium)
+                if (supportsCloudflared) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        AccessoryChip("Direct TCP", !useCloudflared) { useCloudflared = false }
+                        AccessoryChip("Cloudflare Tunnel", useCloudflared) { useCloudflared = true }
+                    }
+                }
                 OutlinedTextField(
                     value = name,
                     onValueChange = { name = it },
@@ -347,7 +356,7 @@ private fun ServerPickerDialog(
             Button(
                 onClick = {
                     if (host.isNotBlank() && user.isNotBlank()) {
-                        onCreateAndConnect(name, host, port.toIntOrNull() ?: 22, user, password)
+                        onCreateAndConnect(name, host, port.toIntOrNull() ?: 22, user, password, useCloudflared)
                     }
                 },
             ) {
