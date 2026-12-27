@@ -104,8 +104,8 @@ internal class SshjSession(
             client.startSession().use { sshSession ->
                 val cmd = sshSession.exec(command)
                 cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
-                val out = cmd.inputStream.bufferedReader().use { it.readText() }
-                val err = cmd.errorStream.bufferedReader().use { it.readText() }
+                val out = readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES)
+                val err = readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES)
                 CommandExecResult(
                     exitCode = cmd.exitStatus ?: -1,
                     stdout = out,
@@ -113,6 +113,21 @@ internal class SshjSession(
                 )
             }
         }
+
+    private fun readBoundedText(stream: InputStream, maxBytes: Int): String {
+        val buf = ByteArray(4096)
+        val out = java.io.ByteArrayOutputStream()
+        var total = 0
+        while (total < maxBytes) {
+            val toRead = minOf(buf.size, maxBytes - total)
+            val read = stream.read(buf, 0, toRead)
+            if (read <= 0) break
+            out.write(buf, 0, read)
+            total += read
+        }
+        val text = out.toString(Charsets.UTF_8.name())
+        return if (total >= maxBytes) "$text\n[output truncated at ${maxBytes / 1024} KB]" else text
+    }
 
     override suspend fun startLocalForward(
         localHost: String,
@@ -165,10 +180,11 @@ internal class SshjSession(
         localPort: Int,
     ): ActivePortForward = withContext(dispatchers.io) {
         val serverSocket = ServerSocket(localPort, 50, InetAddress.getByName(localHost))
-        val job: Job = forwardScope.launch {
+        val tunnelScope = CoroutineScope(SupervisorJob(forwardScope.coroutineContext[Job]) + dispatchers.io)
+        tunnelScope.launch {
             while (!serverSocket.isClosed) {
                 val accepted = runCatching { serverSocket.accept() }.getOrNull() ?: break
-                launch { handleDynamicSocks5Client(accepted) }
+                launch { handleDynamicSocks5Client(accepted, tunnelScope) }
             }
         }
         object : ActivePortForward {
@@ -177,13 +193,13 @@ internal class SshjSession(
             override suspend fun close() {
                 withContext(dispatchers.io) {
                     runCatching { serverSocket.close() }
-                    job.cancel()
+                    tunnelScope.coroutineContext[Job]?.cancel()
                 }
             }
         }
     }
 
-    private suspend fun handleDynamicSocks5Client(socket: Socket) = withContext(dispatchers.io) {
+    private suspend fun handleDynamicSocks5Client(socket: Socket, tunnelScope: CoroutineScope) = withContext(dispatchers.io) {
         socket.use { sock ->
             runCatching {
                 val input = DataInputStream(sock.getInputStream())
@@ -213,7 +229,7 @@ internal class SshjSession(
                 out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
                 out.flush()
 
-                val upJob = forwardScope.launch {
+                val upJob = tunnelScope.launch {
                     runCatching { input.copyTo(direct.outputStream) }
                 }
                 runCatching { direct.inputStream.copyTo(out) }
@@ -231,6 +247,10 @@ internal class SshjSession(
             _state.value = SshSessionState.Disconnected
             onDisconnect(sessionId)
         }
+    }
+
+    private companion object {
+        const val MAX_EXEC_OUTPUT_BYTES = 262_144
     }
 }
 
