@@ -119,6 +119,7 @@ fun WorkspaceScreen(
             onSave = { name, host, port, user, pass, key, transport ->
                 viewModel.saveEditedServer(server, name, host, port, user, pass, key, transport)
             },
+            onDelete = { viewModel.deleteServer(server) },
             onDismiss = viewModel::dismissEditServer,
         )
     }
@@ -352,6 +353,7 @@ fun WorkspaceScreen(
                         onFocusPane = viewModel::focusPane,
                         onResizeSplit = viewModel::updateSplitRatio,
                         onConnectClick = viewModel::openServerPicker,
+                        onCancelConnectClick = viewModel::cancelConnecting,
                         onDisconnectClick = viewModel::disconnectPane,
                         onClosePaneClick = viewModel::closePane,
                         onViewLogsClick = viewModel::openLogsDialog,
@@ -1340,6 +1342,7 @@ private fun EditServerDialog(
         selectedKey: SshKeyMetadata?,
         transport: TransportConfig,
     ) -> Unit,
+    onDelete: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     var name by remember(server.id) { mutableStateOf(server.name) }
@@ -1540,7 +1543,12 @@ private fun EditServerDialog(
             ) { Text("Save") }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = onDelete) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+                TextButton(onClick = onDismiss) { Text("Cancel") }
+            }
         },
     )
 }

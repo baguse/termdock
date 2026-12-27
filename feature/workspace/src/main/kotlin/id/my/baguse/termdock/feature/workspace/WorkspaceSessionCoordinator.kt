@@ -48,6 +48,7 @@ class WorkspaceSessionCoordinator(
         var session: SshSession? = null,
         var shell: SshShellChannel? = null,
         var localPty: LocalPtySession? = null,
+        var connectJob: Job? = null,
         var ioJobs: List<Job> = emptyList(),
         val forwards: MutableList<ActivePortForward> = mutableListOf(),
     )
@@ -92,7 +93,8 @@ class WorkspaceSessionCoordinator(
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
         updatePaneState(paneId, PaneConnectionState.Connecting)
-        scope.launch {
+        runtime.connectJob?.cancel()
+        runtime.connectJob = scope.launch {
             try {
                 cleanupRuntimeIo(runtime)
                 val session = sessionManager.connectWithProfile(profile)
@@ -102,11 +104,26 @@ class WorkspaceSessionCoordinator(
                 runtime.shell = shell
                 startIoPump(paneId, runtime, shell)
                 updatePaneState(paneId, PaneConnectionState.Connected)
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                cleanupRuntimeIo(runtime)
+                updatePaneState(paneId, PaneConnectionState.Disconnected)
             } catch (e: SshException) {
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "SSH error"))
             } catch (e: Exception) {
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Connection failed"))
+            } finally {
+                runtime.connectJob = null
             }
+        }
+    }
+
+    fun cancelConnect(paneId: String) {
+        val runtime = runtimes[paneId] ?: return
+        runtime.connectJob?.cancel()
+        runtime.connectJob = null
+        scope.launch {
+            cleanupRuntimeIo(runtime)
+            updatePaneState(paneId, PaneConnectionState.Disconnected)
         }
     }
 
@@ -133,6 +150,8 @@ class WorkspaceSessionCoordinator(
 
     fun disconnectPane(paneId: String) {
         val runtime = runtimes[paneId] ?: return
+        runtime.connectJob?.cancel()
+        runtime.connectJob = null
         scope.launch {
             cleanupRuntimeIo(runtime)
             updatePaneState(paneId, PaneConnectionState.Disconnected)
@@ -141,6 +160,8 @@ class WorkspaceSessionCoordinator(
 
     fun closePane(paneId: String) {
         val runtime = runtimes.remove(paneId) ?: return
+        runtime.connectJob?.cancel()
+        runtime.connectJob = null
         _paneStates.update { it - paneId }
         scope.launch {
             cleanupRuntimeIo(runtime)

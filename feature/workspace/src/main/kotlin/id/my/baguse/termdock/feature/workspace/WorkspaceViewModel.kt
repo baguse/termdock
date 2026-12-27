@@ -708,6 +708,22 @@ class WorkspaceViewModel(
         coordinator.disconnectPane(paneId)
     }
 
+    fun cancelConnecting(paneId: String) {
+        coordinator.cancelConnect(paneId)
+    }
+
+    fun deleteServer(profile: SshConnectionProfile) {
+        viewModelScope.launch {
+            if (profile.authentication is AuthenticationConfig.Password) {
+                credentialStore.deleteSecret((profile.authentication as AuthenticationConfig.Password).credentialId)
+            }
+            serverRepository.deleteServer(profile.id)
+            if (localUi.value.editingServer?.id == profile.id) {
+                localUi.update { it.copy(editingServer = null) }
+            }
+        }
+    }
+
     fun toggleCtrl() {
         val focused = focusedPaneId() ?: return
         val next = !localUi.value.ctrlActive

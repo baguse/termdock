@@ -66,6 +66,7 @@ fun PaneTreeView(
     onFocusPane: (String) -> Unit,
     onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
     onConnectClick: (String) -> Unit,
+    onCancelConnectClick: (String) -> Unit = {},
     onDisconnectClick: (String) -> Unit,
     onClosePaneClick: (String) -> Unit,
     onViewLogsClick: () -> Unit = {},
@@ -85,6 +86,7 @@ fun PaneTreeView(
                 darkTheme = darkTheme,
                 onFocus = { onFocusPane(node.paneId) },
                 onConnectClick = { onConnectClick(node.paneId) },
+                onCancelConnectClick = { onCancelConnectClick(node.paneId) },
                 onDisconnectClick = { onDisconnectClick(node.paneId) },
                 onCloseClick = { onClosePaneClick(node.paneId) },
                 onViewLogsClick = onViewLogsClick,
@@ -104,6 +106,7 @@ fun PaneTreeView(
                 onFocusPane = onFocusPane,
                 onResizeSplit = onResizeSplit,
                 onConnectClick = onConnectClick,
+                onCancelConnectClick = onCancelConnectClick,
                 onDisconnectClick = onDisconnectClick,
                 onClosePaneClick = onClosePaneClick,
                 onViewLogsClick = onViewLogsClick,
@@ -125,6 +128,7 @@ private fun SplitPaneContainer(
     onFocusPane: (String) -> Unit,
     onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
     onConnectClick: (String) -> Unit,
+    onCancelConnectClick: (String) -> Unit = {},
     onDisconnectClick: (String) -> Unit,
     onClosePaneClick: (String) -> Unit,
     onViewLogsClick: () -> Unit = {},
@@ -151,6 +155,7 @@ private fun SplitPaneContainer(
                     onFocusPane = onFocusPane,
                     onResizeSplit = onResizeSplit,
                     onConnectClick = onConnectClick,
+                    onCancelConnectClick = onCancelConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
@@ -185,6 +190,7 @@ private fun SplitPaneContainer(
                     onFocusPane = onFocusPane,
                     onResizeSplit = onResizeSplit,
                     onConnectClick = onConnectClick,
+                    onCancelConnectClick = onCancelConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
@@ -206,6 +212,7 @@ private fun SplitPaneContainer(
                     onFocusPane = onFocusPane,
                     onResizeSplit = onResizeSplit,
                     onConnectClick = onConnectClick,
+                    onCancelConnectClick = onCancelConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
@@ -240,6 +247,7 @@ private fun SplitPaneContainer(
                     onFocusPane = onFocusPane,
                     onResizeSplit = onResizeSplit,
                     onConnectClick = onConnectClick,
+                    onCancelConnectClick = onCancelConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
                     onViewLogsClick = onViewLogsClick,
@@ -263,6 +271,7 @@ private fun TerminalPaneCard(
     darkTheme: Boolean,
     onFocus: () -> Unit,
     onConnectClick: () -> Unit,
+    onCancelConnectClick: () -> Unit,
     onDisconnectClick: () -> Unit,
     onCloseClick: () -> Unit,
     onViewLogsClick: () -> Unit,
@@ -384,6 +393,9 @@ private fun TerminalPaneCard(
                                         style = MaterialTheme.typography.bodyMedium,
                                         textAlign = TextAlign.Center,
                                     )
+                                    OutlinedButton(onClick = onCancelConnectClick) {
+                                        Text("Cancel")
+                                    }
                                 }
 
                                 is PaneConnectionState.Failed -> {
