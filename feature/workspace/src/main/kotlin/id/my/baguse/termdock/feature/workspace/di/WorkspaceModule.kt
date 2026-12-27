@@ -7,7 +7,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val workspaceFeatureModule = module {
-    single { WorkspaceSessionCoordinator(get(), get()) }
+    single { WorkspaceSessionCoordinator(get(), get(), androidContext()) }
     viewModel {
         WorkspaceViewModel(
             workspaceRepository = get(),

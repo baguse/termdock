@@ -1,5 +1,8 @@
 package id.my.baguse.termdock.feature.workspace
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
 import id.my.baguse.termdock.core.common.AppDispatchers
 import id.my.baguse.termdock.core.common.ConnectionLogBuffer
 import id.my.baguse.termdock.core.common.SshException
@@ -17,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -41,6 +45,7 @@ sealed interface PaneConnectionState {
 class WorkspaceSessionCoordinator(
     private val sessionManager: DefaultSshSessionManager,
     private val dispatchers: AppDispatchers,
+    context: Context? = null,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
 
@@ -50,9 +55,78 @@ class WorkspaceSessionCoordinator(
         var shell: SshShellChannel? = null,
         var localPty: LocalPtySession? = null,
         var connectJob: Job? = null,
+        var reconnectJob: Job? = null,
+        var lastProfile: SshConnectionProfile? = null,
+        @Volatile var userDisconnected: Boolean = false,
         var ioJobs: List<Job> = emptyList(),
         val forwards: MutableList<ActivePortForward> = mutableListOf(),
     )
+
+    @Volatile
+    private var lastNetwork: Network? = null
+
+    init {
+        if (context != null) {
+            registerNetworkCallback(context.applicationContext)
+        }
+    }
+
+    private fun registerNetworkCallback(appContext: Context) {
+        val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
+        runCatching {
+            cm.registerDefaultNetworkCallback(
+                object : ConnectivityManager.NetworkCallback() {
+                    override fun onAvailable(network: Network) {
+                        val previous = lastNetwork
+                        lastNetwork = network
+                        if (previous != null && previous != network) {
+                            ConnectionLogBuffer.log("Network", "Default network changed; checking disconnected SSH panes")
+                            reconnectDroppedPanes()
+                        }
+                    }
+                },
+            )
+        }
+    }
+
+    private fun reconnectDroppedPanes() {
+        runtimes.forEach { (paneId, runtime) ->
+            val profile = runtime.lastProfile ?: return@forEach
+            if (runtime.userDisconnected) return@forEach
+            val state = _paneStates.value[paneId]
+            if (state is PaneConnectionState.Disconnected || state is PaneConnectionState.Failed) {
+                ConnectionLogBuffer.log("Reconnect", "Auto-reconnecting ${profile.name} after network change")
+                connectPane(paneId, profile)
+            }
+        }
+    }
+
+    private fun scheduleReconnect(paneId: String, runtime: PaneRuntime, profile: SshConnectionProfile) {
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = scope.launch {
+            val delaysMs = longArrayOf(2_000L, 4_000L, 8_000L)
+            for ((index, waitMs) in delaysMs.withIndex()) {
+                if (runtime.userDisconnected) return@launch
+                ConnectionLogBuffer.log(
+                    "Reconnect",
+                    "Attempt ${index + 1}/${delaysMs.size} for ${profile.name} in ${waitMs / 1000}s",
+                )
+                delay(waitMs)
+                if (runtime.userDisconnected) return@launch
+                if (_paneStates.value[paneId] is PaneConnectionState.Connected ||
+                    _paneStates.value[paneId] is PaneConnectionState.Connecting
+                ) {
+                    return@launch
+                }
+                connectPane(paneId, profile)
+                // Wait for connection attempt to settle before deciding whether to retry
+                delay(5_000L)
+                if (_paneStates.value[paneId] is PaneConnectionState.Connected) {
+                    return@launch
+                }
+            }
+        }
+    }
 
     private val runtimes = ConcurrentHashMap<String, PaneRuntime>()
     private val _paneStates = MutableStateFlow<Map<String, PaneConnectionState>>(emptyMap())
@@ -94,6 +168,10 @@ class WorkspaceSessionCoordinator(
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
         updatePaneState(paneId, PaneConnectionState.Connecting)
+        runtime.userDisconnected = false
+        runtime.lastProfile = profile
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = null
         runtime.connectJob?.cancel()
         runtime.connectJob = scope.launch {
             try {
@@ -120,6 +198,9 @@ class WorkspaceSessionCoordinator(
 
     fun cancelConnect(paneId: String) {
         val runtime = runtimes[paneId] ?: return
+        runtime.userDisconnected = true
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = null
         runtime.connectJob?.cancel()
         runtime.connectJob = null
         scope.launch {
@@ -151,6 +232,9 @@ class WorkspaceSessionCoordinator(
 
     fun disconnectPane(paneId: String) {
         val runtime = runtimes[paneId] ?: return
+        runtime.userDisconnected = true
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = null
         runtime.connectJob?.cancel()
         runtime.connectJob = null
         scope.launch {
@@ -161,6 +245,9 @@ class WorkspaceSessionCoordinator(
 
     fun closePane(paneId: String) {
         val runtime = runtimes.remove(paneId) ?: return
+        runtime.userDisconnected = true
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = null
         runtime.connectJob?.cancel()
         runtime.connectJob = null
         _paneStates.update { it - paneId }
@@ -263,6 +350,10 @@ class WorkspaceSessionCoordinator(
             pumpStreamToTerminal(runtime.adapter, shell.stdout)
             if (_paneStates.value[paneId] is PaneConnectionState.Connected) {
                 updatePaneState(paneId, PaneConnectionState.Disconnected)
+                val profile = runtime.lastProfile
+                if (!runtime.userDisconnected && profile != null) {
+                    scheduleReconnect(paneId, runtime, profile)
+                }
             }
         }
         val stderrJob = scope.launch(dispatchers.io) {
