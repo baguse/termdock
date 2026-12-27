@@ -322,6 +322,42 @@ fun SettingsScreen(
                 }
 
                 item {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Extra-Keys Layout", style = MaterialTheme.typography.bodyMedium)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            listOf(
+                                "DEFAULT" to "Default",
+                                "CODING" to "Coding ({ } [ ] ~)",
+                                "SYSADMIN" to "Sysadmin (&& > |)",
+                                "MINIMAL" to "Minimal",
+                            ).forEach { (id, label) ->
+                                val selected = state.preferences.extraKeysPreset == id
+                                Surface(
+                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+                                    shape = RoundedCornerShape(8.dp),
+                                    modifier = Modifier.clickable { viewModel.setExtraKeysPreset(id) },
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                item {
                     HorizontalDivider()
                     Text("Encrypted Backup & Restore", style = MaterialTheme.typography.titleMedium)
                 }

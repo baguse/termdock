@@ -87,6 +87,10 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setTerminalThemeId(themeId) }
     }
 
+    fun setExtraKeysPreset(preset: String) {
+        viewModelScope.launch { preferencesRepository.setExtraKeysPreset(preset) }
+    }
+
     fun generateKey(name: String, algorithm: GeneratedKeyAlgorithm) {
         if (generating.value) return
         viewModelScope.launch {

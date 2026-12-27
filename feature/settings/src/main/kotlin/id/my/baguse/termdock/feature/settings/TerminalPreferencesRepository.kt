@@ -21,6 +21,7 @@ data class AppPreferences(
     val darkTheme: Boolean = true,
     val biometricLockEnabled: Boolean = false,
     val terminalThemeId: String = TerminalColorTheme.DEFAULT_DARK.id,
+    val extraKeysPreset: String = "DEFAULT",
 )
 
 class TerminalPreferencesRepository(
@@ -34,6 +35,7 @@ class TerminalPreferencesRepository(
             biometricLockEnabled = prefs[KEY_BIOMETRIC_LOCK] ?: false,
             terminalThemeId = prefs[KEY_TERMINAL_THEME]
                 ?: if (dark) TerminalColorTheme.DEFAULT_DARK.id else TerminalColorTheme.GITHUB_LIGHT.id,
+            extraKeysPreset = prefs[KEY_EXTRA_KEYS_PRESET] ?: "DEFAULT",
         )
     }
 
@@ -61,10 +63,17 @@ class TerminalPreferencesRepository(
         }
     }
 
+    suspend fun setExtraKeysPreset(preset: String) {
+        context.terminalSettingsDataStore.edit { prefs ->
+            prefs[KEY_EXTRA_KEYS_PRESET] = preset
+        }
+    }
+
     private companion object {
         val KEY_FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
         val KEY_DARK_THEME = booleanPreferencesKey("dark_theme")
         val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock_enabled")
         val KEY_TERMINAL_THEME = stringPreferencesKey("terminal_theme_id")
+        val KEY_EXTRA_KEYS_PRESET = stringPreferencesKey("extra_keys_preset")
     }
 }

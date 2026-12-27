@@ -93,6 +93,7 @@ fun WorkspaceScreen(
     darkTheme: Boolean = true,
     terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
     terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+    extraKeysPreset: String = "DEFAULT",
     onFontSizeChange: (Float) -> Unit = {},
     onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
@@ -422,6 +423,7 @@ fun WorkspaceScreen(
                 TerminalAccessoryBar(
                     ctrlActive = state.ctrlActive,
                     altActive = state.altActive,
+                    extraKeysPreset = extraKeysPreset,
                     snippets = state.snippets,
                     onToggleCtrl = viewModel::toggleCtrl,
                     onToggleAlt = viewModel::toggleAlt,
@@ -624,6 +626,7 @@ private fun WorkspaceTabBar(
 private fun TerminalAccessoryBar(
     ctrlActive: Boolean,
     altActive: Boolean,
+    extraKeysPreset: String,
     snippets: List<CommandSnippet>,
     onToggleCtrl: () -> Unit,
     onToggleAlt: () -> Unit,
@@ -676,7 +679,9 @@ private fun TerminalAccessoryBar(
         ) {
             AccessoryChip("ESC", false) { onKey(TerminalKey.ESCAPE) }
             AccessoryChip("CTRL", ctrlActive, onToggleCtrl)
-            AccessoryChip("ALT", altActive, onToggleAlt)
+            if (extraKeysPreset != "MINIMAL") {
+                AccessoryChip("ALT", altActive, onToggleAlt)
+            }
             AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
             AccessoryChip("^C", false, onCtrlC)
             AccessoryChip("COPY", false, onCopyOutput)
@@ -684,17 +689,33 @@ private fun TerminalAccessoryBar(
             if (snippets.isNotEmpty()) {
                 AccessoryChip("SNIPPETS", showSnippets) { showSnippets = !showSnippets }
             }
-            AccessoryChip("/", false) { onText("/") }
-            AccessoryChip("-", false) { onText("-") }
-            AccessoryChip("|", false) { onText("|") }
+            when (extraKeysPreset) {
+                "CODING" -> {
+                    listOf("~", "/", "-", "|", "{", "}", "[", "]", "(", ")", "=", "$").forEach { sym ->
+                        AccessoryChip(sym, false) { onText(sym) }
+                    }
+                }
+                "SYSADMIN" -> {
+                    listOf("|", "&&", ">", "~", "/", "-").forEach { sym ->
+                        AccessoryChip(sym, false) { onText(sym) }
+                    }
+                }
+                "DEFAULT" -> {
+                    listOf("/", "-", "|").forEach { sym ->
+                        AccessoryChip(sym, false) { onText(sym) }
+                    }
+                }
+            }
             AccessoryChip("↑", false) { onKey(TerminalKey.ARROW_UP) }
             AccessoryChip("↓", false) { onKey(TerminalKey.ARROW_DOWN) }
             AccessoryChip("←", false) { onKey(TerminalKey.ARROW_LEFT) }
             AccessoryChip("→", false) { onKey(TerminalKey.ARROW_RIGHT) }
-            AccessoryChip("HOME", false) { onKey(TerminalKey.HOME) }
-            AccessoryChip("END", false) { onKey(TerminalKey.END) }
-            AccessoryChip("PGUP", false) { onKey(TerminalKey.PAGE_UP) }
-            AccessoryChip("PGDN", false) { onKey(TerminalKey.PAGE_DOWN) }
+            if (extraKeysPreset != "MINIMAL") {
+                AccessoryChip("HOME", false) { onKey(TerminalKey.HOME) }
+                AccessoryChip("END", false) { onKey(TerminalKey.END) }
+                AccessoryChip("PGUP", false) { onKey(TerminalKey.PAGE_UP) }
+                AccessoryChip("PGDN", false) { onKey(TerminalKey.PAGE_DOWN) }
+            }
         }
     }
 }
