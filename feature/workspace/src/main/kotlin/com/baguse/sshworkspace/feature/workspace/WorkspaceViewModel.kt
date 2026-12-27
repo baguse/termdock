@@ -37,6 +37,11 @@ data class PendingCredentialPrompt(
     val profile: SshConnectionProfile,
 )
 
+data class PendingStartupCommand(
+    val paneId: String,
+    val command: String,
+)
+
 data class WorkspaceUiState(
     val workspace: Workspace? = null,
     val servers: List<SshConnectionProfile> = emptyList(),
@@ -50,6 +55,8 @@ data class WorkspaceUiState(
     val showBroadcastConfirm: Boolean = false,
     val showCommandPalette: Boolean = false,
     val pendingSnippetConfirm: CommandSnippet? = null,
+    val pendingStartupCommand: PendingStartupCommand? = null,
+    val tabOptionsTarget: WorkspaceTab? = null,
     val serverPickerTargetPaneId: String? = null,
     val pendingCredentialPrompt: PendingCredentialPrompt? = null,
     val showTunnelsDialog: Boolean = false,
@@ -77,6 +84,8 @@ class WorkspaceViewModel(
         val showBroadcastConfirm: Boolean = false,
         val showCommandPalette: Boolean = false,
         val pendingSnippetConfirm: CommandSnippet? = null,
+        val pendingStartupCommand: PendingStartupCommand? = null,
+        val tabOptionsTargetId: String? = null,
         val serverPickerTargetPaneId: String? = null,
         val pendingCredentialPrompt: PendingCredentialPrompt? = null,
         val showTunnelsDialog: Boolean = false,
@@ -121,6 +130,8 @@ class WorkspaceViewModel(
             showBroadcastConfirm = local.showBroadcastConfirm,
             showCommandPalette = local.showCommandPalette,
             pendingSnippetConfirm = local.pendingSnippetConfirm,
+            pendingStartupCommand = local.pendingStartupCommand,
+            tabOptionsTarget = selectedWorkspace?.tabs?.firstOrNull { it.id == local.tabOptionsTargetId },
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
             pendingCredentialPrompt = local.pendingCredentialPrompt,
             showTunnelsDialog = local.showTunnelsDialog,
@@ -183,6 +194,43 @@ class WorkspaceViewModel(
 
     fun selectTab(tabId: String) = updateWorkspace { ws ->
         ws.copy(activeTabId = tabId, updatedAt = System.currentTimeMillis())
+    }
+
+    fun openTabOptions(tabId: String) = localUi.update { it.copy(tabOptionsTargetId = tabId) }
+    fun dismissTabOptions() = localUi.update { it.copy(tabOptionsTargetId = null) }
+
+    fun renameTab(tabId: String, newName: String) {
+        val trimmed = newName.trim()
+        if (trimmed.isEmpty()) return
+        localUi.update { it.copy(tabOptionsTargetId = null) }
+        updateWorkspace { ws ->
+            ws.copy(
+                tabs = ws.tabs.map { if (it.id == tabId) it.copy(name = trimmed) else it },
+                updatedAt = System.currentTimeMillis(),
+            )
+        }
+    }
+
+    fun moveTab(tabId: String, delta: Int) {
+        updateWorkspace { ws ->
+            val idx = ws.tabs.indexOfFirst { it.id == tabId }
+            if (idx == -1) return@updateWorkspace ws
+            val targetIdx = (idx + delta).coerceIn(0, ws.tabs.lastIndex)
+            if (idx == targetIdx) return@updateWorkspace ws
+            val mutable = ws.tabs.toMutableList()
+            val item = mutable.removeAt(idx)
+            mutable.add(targetIdx, item)
+            ws.copy(tabs = mutable, updatedAt = System.currentTimeMillis())
+        }
+    }
+
+    fun confirmStartupCommand(execute: Boolean) {
+        val pending = localUi.value.pendingStartupCommand ?: return
+        localUi.update { it.copy(pendingStartupCommand = null) }
+        if (execute) {
+            val cmd = if (pending.command.endsWith("\n")) pending.command else "${pending.command}\n"
+            coordinator.writeRawCommand(pending.paneId, cmd)
+        }
     }
 
     fun stepTab(delta: Int) = updateWorkspace { ws ->
@@ -377,6 +425,13 @@ class WorkspaceViewModel(
                 )
             }
             coordinator.connectPane(paneId, profile)
+            val paneNode = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, paneId) }
+            val startup = paneNode?.startupCommand?.trim()
+            if (!startup.isNullOrEmpty()) {
+                localUi.update {
+                    it.copy(pendingStartupCommand = PendingStartupCommand(paneId = paneId, command = startup))
+                }
+            }
         }
     }
 

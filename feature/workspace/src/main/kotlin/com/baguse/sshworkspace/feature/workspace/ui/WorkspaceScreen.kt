@@ -1,8 +1,10 @@
 package com.baguse.sshworkspace.feature.workspace.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -144,6 +146,35 @@ fun WorkspaceScreen(
         )
     }
 
+    state.pendingStartupCommand?.let { pending ->
+        AlertDialog(
+            onDismissRequest = { viewModel.confirmStartupCommand(false) },
+            title = { Text("Run Startup Command?") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("Execute configured startup command on this pane?")
+                    Text(pending.command, style = MaterialTheme.typography.labelMedium)
+                }
+            },
+            confirmButton = {
+                Button(onClick = { viewModel.confirmStartupCommand(true) }) { Text("Run") }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.confirmStartupCommand(false) }) { Text("Skip") }
+            },
+        )
+    }
+
+    state.tabOptionsTarget?.let { tab ->
+        TabOptionsDialog(
+            tab = tab,
+            onRename = { newName -> viewModel.renameTab(tab.id, newName) },
+            onMoveLeft = { viewModel.moveTab(tab.id, -1) },
+            onMoveRight = { viewModel.moveTab(tab.id, 1) },
+            onDismiss = viewModel::dismissTabOptions,
+        )
+    }
+
     if (state.showCommandPalette) {
         CommandPaletteDialog(
             snippets = state.snippets,
@@ -213,6 +244,7 @@ fun WorkspaceScreen(
                     tabs = workspace.tabs,
                     activeTabId = activeTab.id,
                     onSelectTab = viewModel::selectTab,
+                    onTabOptions = viewModel::openTabOptions,
                     onCloseTab = viewModel::closeTab,
                     onCreateTab = viewModel::createTab,
                     onSplitHorizontal = { viewModel.splitFocusedPane(SplitDirection.HORIZONTAL) },
@@ -281,12 +313,14 @@ fun WorkspaceScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun WorkspaceTabBar(
     edition: String,
     tabs: List<WorkspaceTab>,
     activeTabId: String,
     onSelectTab: (String) -> Unit,
+    onTabOptions: (String) -> Unit,
     onCloseTab: (String) -> Unit,
     onCreateTab: () -> Unit,
     onSplitHorizontal: () -> Unit,
@@ -316,7 +350,10 @@ private fun WorkspaceTabBar(
                 Surface(
                     color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
                     shape = MaterialTheme.shapes.small,
-                    modifier = Modifier.clickable { onSelectTab(tab.id) },
+                    modifier = Modifier.combinedClickable(
+                        onClick = { onSelectTab(tab.id) },
+                        onLongClick = { onTabOptions(tab.id) },
+                    ),
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -1136,6 +1173,46 @@ private fun CredentialPromptDialog(
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun TabOptionsDialog(
+    tab: WorkspaceTab,
+    onRename: (String) -> Unit,
+    onMoveLeft: () -> Unit,
+    onMoveRight: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var name by remember(tab.id) { mutableStateOf(tab.name) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tab: ${tab.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text("Tab Name") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = onMoveLeft, modifier = Modifier.weight(1f)) {
+                        Text("← Move Left")
+                    }
+                    OutlinedButton(onClick = onMoveRight, modifier = Modifier.weight(1f)) {
+                        Text("Move Right →")
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onRename(name) }) { Text("Rename") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
 }

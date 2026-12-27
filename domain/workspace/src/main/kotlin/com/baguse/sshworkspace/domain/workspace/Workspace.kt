@@ -33,6 +33,7 @@ sealed interface PaneNode {
         val serverProfileId: String?,
         val sessionId: String? = null,
         val title: String = "Terminal",
+        val startupCommand: String? = null,
     ) : PaneNode
 
     @Serializable
