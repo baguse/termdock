@@ -70,6 +70,7 @@ class WorkspaceViewModel(
     private val localUi = MutableStateFlow(LocalUiState())
 
     private data class LocalUiState(
+        val activeWorkspaceId: String? = null,
         val ctrlActive: Boolean = false,
         val altActive: Boolean = false,
         val broadcastEnabled: Boolean = false,
@@ -104,8 +105,11 @@ class WorkspaceViewModel(
         @Suppress("UNCHECKED_CAST")
         val activeForwards = values[5] as Map<String, List<ActivePortForward>>
         val local = values[6] as LocalUiState
+        val selectedWorkspace = local.activeWorkspaceId?.let { id ->
+            workspaces.firstOrNull { it.id == id }
+        } ?: workspaces.firstOrNull()
         WorkspaceUiState(
-            workspace = workspaces.firstOrNull(),
+            workspace = selectedWorkspace,
             servers = servers,
             sshKeys = sshKeys,
             snippets = snippets,
@@ -166,6 +170,15 @@ class WorkspaceViewModel(
                 ).forEach { snippetRepository.upsertSnippet(it) }
             }
         }
+    }
+
+    fun selectWorkspace(workspaceId: String) {
+        localUi.update { it.copy(activeWorkspaceId = workspaceId) }
+    }
+
+    fun connectInFocusedPane(profile: SshConnectionProfile) {
+        val targetPaneId = focusedPaneId() ?: return
+        connectPaneToProfile(targetPaneId, profile)
     }
 
     fun selectTab(tabId: String) = updateWorkspace { ws ->

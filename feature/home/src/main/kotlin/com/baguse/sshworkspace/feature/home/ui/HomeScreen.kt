@@ -1,0 +1,397 @@
+package com.baguse.sshworkspace.feature.home.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.baguse.sshworkspace.domain.connection.ServerGroup
+import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.domain.workspace.Workspace
+import com.baguse.sshworkspace.feature.home.HomeViewModel
+import com.baguse.sshworkspace.feature.home.ServerFilter
+
+@Composable
+fun HomeScreen(
+    edition: String,
+    viewModel: HomeViewModel,
+    onOpenWorkspace: (workspaceId: String) -> Unit,
+    onConnectServer: (SshConnectionProfile) -> Unit,
+    onOpenFiles: () -> Unit,
+) {
+    val state by viewModel.uiState.collectAsState()
+    var showNewWorkspace by remember { mutableStateOf(false) }
+    var showNewGroup by remember { mutableStateOf(false) }
+    var groupAssignTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
+
+    if (showNewWorkspace) {
+        SingleNameDialog(
+            title = "New Workspace",
+            label = "Workspace name",
+            onConfirm = {
+                viewModel.createWorkspace(it)
+                showNewWorkspace = false
+            },
+            onDismiss = { showNewWorkspace = false },
+        )
+    }
+
+    if (showNewGroup) {
+        SingleNameDialog(
+            title = "New Server Group",
+            label = "Group name",
+            onConfirm = {
+                viewModel.createGroup(it)
+                showNewGroup = false
+            },
+            onDismiss = { showNewGroup = false },
+        )
+    }
+
+    groupAssignTarget?.let { server ->
+        AssignGroupDialog(
+            server = server,
+            groups = state.groups,
+            onAssign = { groupId ->
+                viewModel.assignGroup(server, groupId)
+                groupAssignTarget = null
+            },
+            onDismiss = { groupAssignTarget = null },
+        )
+    }
+
+    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text("SSH Workspace ($edition)", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    state.workspaces.firstOrNull()?.let { ws ->
+                        HomeChip("Workspace") { onOpenWorkspace(ws.id) }
+                    }
+                    HomeChip("Files", onOpenFiles)
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Workspaces", style = MaterialTheme.typography.titleMedium)
+                        HomeChip("+ Workspace") { showNewWorkspace = true }
+                    }
+                }
+
+                items(state.workspaces, key = { "ws-${it.id}" }) { ws ->
+                    WorkspaceRow(
+                        workspace = ws,
+                        canDelete = state.workspaces.size > 1,
+                        onOpen = { onOpenWorkspace(ws.id) },
+                        onDelete = { viewModel.deleteWorkspace(ws.id) },
+                    )
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 8.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("Servers", style = MaterialTheme.typography.titleMedium)
+                        HomeChip("+ Group") { showNewGroup = true }
+                    }
+                }
+
+                item {
+                    OutlinedTextField(
+                        value = state.searchQuery,
+                        onValueChange = viewModel::setSearchQuery,
+                        label = { Text("Search servers, hosts, tags...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+
+                item {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        FilterChip(
+                            label = "All",
+                            selected = state.filter is ServerFilter.All,
+                            onClick = { viewModel.setFilter(ServerFilter.All) },
+                        )
+                        FilterChip(
+                            label = "Favorites",
+                            selected = state.filter is ServerFilter.Favorites,
+                            onClick = { viewModel.setFilter(ServerFilter.Favorites) },
+                        )
+                        state.groups.forEach { group ->
+                            FilterChip(
+                                label = group.name,
+                                selected = (state.filter as? ServerFilter.Group)?.groupId == group.id,
+                                onClick = { viewModel.setFilter(ServerFilter.Group(group.id)) },
+                            )
+                        }
+                    }
+                }
+
+                if (state.filteredServers.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No matching servers. Open a Workspace pane to add or import servers.",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 12.dp),
+                        )
+                    }
+                } else {
+                    items(state.filteredServers, key = { "srv-${it.id}" }) { server ->
+                        val groupName = state.groups.firstOrNull { it.id == server.groupId }?.name
+                        ServerRow(
+                            server = server,
+                            groupName = groupName,
+                            onConnect = { onConnectServer(server) },
+                            onToggleFavorite = { viewModel.toggleFavorite(server) },
+                            onAssignGroup = { groupAssignTarget = server },
+                            onDelete = { viewModel.deleteServer(server.id) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WorkspaceRow(
+    workspace: Workspace,
+    canDelete: Boolean,
+    onOpen: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpen),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(workspace.name, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "${workspace.tabs.size} tab(s)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HomeChip("Open", onOpen)
+                if (canDelete) {
+                    HomeChip("Del", onDelete)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ServerRow(
+    server: SshConnectionProfile,
+    groupName: String?,
+    onConnect: () -> Unit,
+    onToggleFavorite: () -> Unit,
+    onAssignGroup: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onConnect),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(server.name, style = MaterialTheme.typography.bodyMedium)
+                Text(
+                    text = "${server.username}@${server.hostname}:${server.port}" +
+                        (groupName?.let { " • $it" } ?: ""),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                HomeChip(if (server.isFavorite) "★" else "☆", onToggleFavorite)
+                HomeChip("Group", onAssignGroup)
+                HomeChip("Del", onDelete)
+            }
+        }
+    }
+}
+
+@Composable
+private fun AssignGroupDialog(
+    server: SshConnectionProfile,
+    groups: List<ServerGroup>,
+    onAssign: (String?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Assign Group: ${server.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shape = MaterialTheme.shapes.small,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { onAssign(null) },
+                ) {
+                    Text("No Group", modifier = Modifier.padding(10.dp))
+                }
+                groups.forEach { group ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onAssign(group.id) },
+                    ) {
+                        Text(group.name, modifier = Modifier.padding(10.dp))
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun SingleNameDialog(
+    title: String,
+    label: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var text by remember { mutableStateOf("") }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text(label) },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(text) }) { Text("Create") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
+private fun FilterChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+        )
+    }
+}
+
+@Composable
+private fun HomeChip(
+    label: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surfaceVariant,
+        shape = MaterialTheme.shapes.small,
+        modifier = Modifier.clickable(onClick = onClick),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelMedium,
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+        )
+    }
+}

@@ -78,6 +78,7 @@ dependencies {
     implementation(project(":domain:workspace"))
     implementation(project(":feature:workspace"))
     implementation(project(":feature:sftp"))
+    implementation(project(":feature:home"))
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
     implementation(project(":transport:socks5"))

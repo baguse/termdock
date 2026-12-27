@@ -7,6 +7,7 @@ import com.baguse.sshworkspace.core.database.di.databaseModule
 import com.baguse.sshworkspace.core.security.CredentialStore
 import com.baguse.sshworkspace.core.security.di.securityModule
 import com.baguse.sshworkspace.edition.editionModule
+import com.baguse.sshworkspace.feature.home.di.homeFeatureModule
 import com.baguse.sshworkspace.feature.sftp.di.sftpFeatureModule
 import com.baguse.sshworkspace.feature.workspace.di.workspaceFeatureModule
 import com.baguse.sshworkspace.poc.DirectSshPocViewModel
@@ -39,6 +40,7 @@ class SshWorkspaceApp : Application() {
                 editionModule,
                 workspaceFeatureModule,
                 sftpFeatureModule,
+                homeFeatureModule,
             )
         }
         koinApp.koin.get<SshServiceController>().startObserving()

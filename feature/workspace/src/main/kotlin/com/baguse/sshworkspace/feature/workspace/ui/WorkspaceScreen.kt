@@ -61,6 +61,7 @@ import com.baguse.sshworkspace.terminal.api.TerminalKey
 fun WorkspaceScreen(
     edition: String,
     viewModel: WorkspaceViewModel,
+    onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -215,6 +216,7 @@ fun WorkspaceScreen(
                     onSplitHorizontal = { viewModel.splitFocusedPane(SplitDirection.HORIZONTAL) },
                     onSplitVertical = { viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
                     onOpenTunnels = viewModel::openTunnelsDialog,
+                    onOpenHome = onOpenHome,
                     onOpenFiles = onOpenFiles,
                     onOpenPalette = viewModel::openCommandPalette,
                 )
@@ -286,6 +288,7 @@ private fun WorkspaceTabBar(
     onSplitHorizontal: () -> Unit,
     onSplitVertical: () -> Unit,
     onOpenTunnels: () -> Unit,
+    onOpenHome: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenPalette: () -> Unit,
 ) {
@@ -376,6 +379,17 @@ private fun WorkspaceTabBar(
             ) {
                 Text(
                     text = "Tunnels",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.clickable(onClick = onOpenHome),
+            ) {
+                Text(
+                    text = "Home",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
