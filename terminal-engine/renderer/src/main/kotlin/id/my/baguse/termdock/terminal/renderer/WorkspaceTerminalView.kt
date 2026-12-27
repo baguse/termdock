@@ -2,6 +2,7 @@ package id.my.baguse.termdock.terminal.renderer
 
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -19,11 +20,17 @@ fun WorkspaceTerminalView(
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 13f,
     darkTheme: Boolean = true,
+    isConnected: Boolean = false,
     keyboardEnabled: Boolean = true,
     showSoftKeyboard: Boolean = true,
     onTerminalTap: () -> Unit = {},
 ) {
     val focusRequester = remember { FocusRequester() }
+    LaunchedEffect(isConnected) {
+        if (isConnected) {
+            runCatching { focusRequester.requestFocus() }
+        }
+    }
     key(fontSizeSp) {
         Terminal(
             terminalEmulator = adapter.termlib,

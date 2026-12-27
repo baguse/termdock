@@ -364,6 +364,7 @@ private fun TerminalPaneCard(
                 modifier = Modifier.fillMaxSize(),
                 fontSizeSp = fontSizeSp,
                 darkTheme = darkTheme,
+                isConnected = connectionState is PaneConnectionState.Connected,
                 onTerminalTap = stableOnFocus,
             )
 

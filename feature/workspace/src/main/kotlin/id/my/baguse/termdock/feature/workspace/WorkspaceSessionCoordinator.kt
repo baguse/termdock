@@ -1,6 +1,7 @@
 package id.my.baguse.termdock.feature.workspace
 
 import id.my.baguse.termdock.core.common.AppDispatchers
+import id.my.baguse.termdock.core.common.ConnectionLogBuffer
 import id.my.baguse.termdock.core.common.SshException
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
 import id.my.baguse.termdock.integrations.localshell.LocalPtySession
@@ -283,6 +284,8 @@ class WorkspaceSessionCoordinator(
                     runCatching {
                         targetShell.stdin.write(payload)
                         targetShell.stdin.flush()
+                    }.onFailure { e ->
+                        ConnectionLogBuffer.log("Terminal", "SSH stdin write failed: ${e.message}")
                     }
                 }
             }
@@ -321,6 +324,8 @@ class WorkspaceSessionCoordinator(
                 runCatching {
                     pty.stdin.write(payload)
                     pty.stdin.flush()
+                }.onFailure { e ->
+                    ConnectionLogBuffer.log("Terminal", "Local PTY stdin write failed: ${e.message}")
                 }
             }
         }
