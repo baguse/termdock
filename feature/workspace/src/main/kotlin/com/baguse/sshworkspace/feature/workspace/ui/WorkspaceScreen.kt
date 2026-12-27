@@ -47,7 +47,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
-import com.baguse.sshworkspace.core.common.ConnectionLogEntry
+import com.baguse.sshworkspace.core.common.ConnectionLogBuffer
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.connection.TransportConfig
@@ -194,7 +194,6 @@ fun WorkspaceScreen(
 
     if (state.showLogsDialog) {
         ConnectionLogDialog(
-            logs = state.connectionLogs,
             onClear = viewModel::clearConnectionLogs,
             onDismiss = viewModel::dismissLogsDialog,
         )
@@ -1583,10 +1582,10 @@ private fun TerminalSearchDialog(
 
 @Composable
 private fun ConnectionLogDialog(
-    logs: List<ConnectionLogEntry>,
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val logs by ConnectionLogBuffer.logs.collectAsState()
     val clipboard = LocalClipboardManager.current
     val formatted = remember(logs) {
         logs.joinToString("\n") { "[${it.timestamp}] ${it.tag}: ${it.message}" }

@@ -3,7 +3,6 @@ package com.baguse.sshworkspace.feature.workspace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.baguse.sshworkspace.core.common.ConnectionLogBuffer
-import com.baguse.sshworkspace.core.common.ConnectionLogEntry
 import com.baguse.sshworkspace.core.security.CredentialStore
 import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
 import com.baguse.sshworkspace.domain.connection.ConnectorRegistry
@@ -66,7 +65,6 @@ data class WorkspaceUiState(
     val pendingCredentialPrompt: PendingCredentialPrompt? = null,
     val showTunnelsDialog: Boolean = false,
     val showLogsDialog: Boolean = false,
-    val connectionLogs: List<ConnectionLogEntry> = emptyList(),
     val supportsCloudflared: Boolean = false,
     val importStatusMessage: String? = null,
 )
@@ -110,7 +108,6 @@ class WorkspaceViewModel(
         snippetRepository.observeSnippets(),
         coordinator.paneStates,
         coordinator.activeForwards,
-        ConnectionLogBuffer.logs,
         localUi,
     ) { values ->
         @Suppress("UNCHECKED_CAST")
@@ -125,9 +122,7 @@ class WorkspaceViewModel(
         val paneStates = values[4] as Map<String, PaneConnectionState>
         @Suppress("UNCHECKED_CAST")
         val activeForwards = values[5] as Map<String, List<ActivePortForward>>
-        @Suppress("UNCHECKED_CAST")
-        val logs = values[6] as List<ConnectionLogEntry>
-        val local = values[7] as LocalUiState
+        val local = values[6] as LocalUiState
         val selectedWorkspace = local.activeWorkspaceId?.let { id ->
             workspaces.firstOrNull { it.id == id }
         } ?: workspaces.firstOrNull()
@@ -153,7 +148,6 @@ class WorkspaceViewModel(
             pendingCredentialPrompt = local.pendingCredentialPrompt,
             showTunnelsDialog = local.showTunnelsDialog,
             showLogsDialog = local.showLogsDialog,
-            connectionLogs = logs,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
             importStatusMessage = local.importStatusMessage,
         )
