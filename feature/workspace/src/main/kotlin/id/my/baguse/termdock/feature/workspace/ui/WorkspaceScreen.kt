@@ -98,6 +98,7 @@ fun WorkspaceScreen(
             supportsCloudflared = state.supportsCloudflared,
             importStatusMessage = state.importStatusMessage,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
+            onConnectLocalShell = { viewModel.connectPaneToLocalShell(targetPaneId) },
             onEditServer = viewModel::openEditServer,
             onEditServerCredentials = { profile -> viewModel.promptCredentialsForServer(targetPaneId, profile) },
             onCreateAndConnect = { name, host, port, user, pass, key, transport ->
@@ -616,6 +617,7 @@ private fun ServerPickerDialog(
     supportsCloudflared: Boolean,
     importStatusMessage: String?,
     onSelectServer: (SshConnectionProfile) -> Unit,
+    onConnectLocalShell: () -> Unit,
     onEditServer: (SshConnectionProfile) -> Unit,
     onEditServerCredentials: (SshConnectionProfile) -> Unit,
     onCreateAndConnect: (
@@ -698,6 +700,27 @@ private fun ServerPickerDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(
+                        onClick = onConnectLocalShell,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text("Local Shell (PTY)")
+                    }
+                    if (termuxStatus.isTermuxInstalled) {
+                        OutlinedButton(
+                            onClick = {
+                                name = "Termux Local"
+                                host = "127.0.0.1"
+                                port = "8022"
+                                transportMode = "direct"
+                            },
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text("Termux :8022")
+                        }
+                    }
+                }
                 if (servers.isNotEmpty()) {
                     Text("Saved Servers", style = MaterialTheme.typography.titleMedium)
                     servers.forEach { server ->

@@ -77,6 +77,7 @@ class WorkspaceViewModel(
     private val credentialStore: CredentialStore,
     private val connectorRegistry: ConnectorRegistry,
     val coordinator: WorkspaceSessionCoordinator,
+    private val localHomeDir: String = "/data/local/tmp",
 ) : ViewModel() {
 
     private val localUi = MutableStateFlow(LocalUiState())
@@ -442,6 +443,17 @@ class WorkspaceViewModel(
 
     fun dismissServerPicker() {
         localUi.update { it.copy(serverPickerTargetPaneId = null) }
+    }
+
+    fun connectPaneToLocalShell(paneId: String) {
+        localUi.update { it.copy(serverPickerTargetPaneId = null) }
+        updateActiveTab { tab ->
+            tab.copy(
+                rootPane = PaneTreeOps.updatePaneServer(tab.rootPane, paneId, null, "Local Shell"),
+                focusedPaneId = paneId,
+            )
+        }
+        coordinator.connectLocalShell(paneId, localHomeDir)
     }
 
     fun connectPaneToProfile(paneId: String, profile: SshConnectionProfile) {

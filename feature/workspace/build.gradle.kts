@@ -29,6 +29,7 @@ dependencies {
     implementation(project(":domain:workspace"))
     implementation(project(":ssh:api"))
     implementation(project(":ssh:implementation"))
+    implementation(project(":integrations:local-shell"))
     implementation(project(":terminal-engine:api"))
     implementation(project(":terminal-engine:renderer"))
 

@@ -3,6 +3,7 @@ package id.my.baguse.termdock.feature.workspace
 import id.my.baguse.termdock.core.common.AppDispatchers
 import id.my.baguse.termdock.core.common.SshException
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
+import id.my.baguse.termdock.integrations.localshell.LocalPtySession
 import id.my.baguse.termdock.ssh.api.ActivePortForward
 import id.my.baguse.termdock.ssh.api.PtyConfig
 import id.my.baguse.termdock.ssh.api.SshSession
@@ -46,6 +47,7 @@ class WorkspaceSessionCoordinator(
         val adapter: TermlibTerminalAdapter,
         var session: SshSession? = null,
         var shell: SshShellChannel? = null,
+        var localPty: LocalPtySession? = null,
         var ioJobs: List<Job> = emptyList(),
         val forwards: MutableList<ActivePortForward> = mutableListOf(),
     )
@@ -69,11 +71,11 @@ class WorkspaceSessionCoordinator(
 
     fun writeRawCommand(paneId: String, command: String) {
         val runtime = runtimes[paneId] ?: return
-        val shell = runtime.shell ?: return
+        val out = runtime.shell?.stdin ?: runtime.localPty?.stdin ?: return
         scope.launch(dispatchers.io) {
             runCatching {
-                shell.stdin.write(command.toByteArray(Charsets.UTF_8))
-                shell.stdin.flush()
+                out.write(command.toByteArray(Charsets.UTF_8))
+                out.flush()
             }
         }
     }
@@ -104,6 +106,27 @@ class WorkspaceSessionCoordinator(
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "SSH error"))
             } catch (e: Exception) {
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Connection failed"))
+            }
+        }
+    }
+
+    fun connectLocalShell(paneId: String, homeDir: String) {
+        val runtime = runtimes.computeIfAbsent(paneId) {
+            PaneRuntime(adapter = TermlibTerminalAdapter())
+        }
+        if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
+
+        updatePaneState(paneId, PaneConnectionState.Connecting)
+        scope.launch(dispatchers.io) {
+            try {
+                cleanupRuntimeIo(runtime)
+                val dims = runtime.adapter.dimensions
+                val pty = LocalPtySession.start(homeDir, dims.columns, dims.rows)
+                runtime.localPty = pty
+                startLocalIoPump(paneId, runtime, pty)
+                updatePaneState(paneId, PaneConnectionState.Connected)
+            } catch (e: Exception) {
+                updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Local shell failed"))
             }
         }
     }
@@ -254,6 +277,43 @@ class WorkspaceSessionCoordinator(
         runtime.ioJobs = listOf(stdoutJob, stderrJob, stdinJob, resizeJob)
     }
 
+    private fun startLocalIoPump(paneId: String, runtime: PaneRuntime, pty: LocalPtySession) {
+        val stdoutJob = scope.launch(dispatchers.io) {
+            pumpStreamToTerminal(runtime.adapter, pty.stdout)
+            if (_paneStates.value[paneId] is PaneConnectionState.Connected) {
+                updatePaneState(paneId, PaneConnectionState.Disconnected)
+            }
+        }
+        val stdinJob = scope.launch(dispatchers.io) {
+            runtime.adapter.outgoingBytes.collect { bytes ->
+                val payload = if (ctrlOneShotForPane == paneId && bytes.size == 1) {
+                    ctrlOneShotForPane = null
+                    val b = bytes[0].toInt() and 0xFF
+                    when (b) {
+                        in 0x61..0x7A -> byteArrayOf((b - 0x60).toByte())
+                        in 0x41..0x5A -> byteArrayOf((b - 0x40).toByte())
+                        else -> bytes
+                    }
+                } else {
+                    bytes
+                }
+                runCatching {
+                    pty.stdin.write(payload)
+                    pty.stdin.flush()
+                }
+            }
+        }
+        @OptIn(FlowPreview::class)
+        val resizeJob = scope.launch {
+            runtime.adapter.resizedDimensions
+                .debounce(150)
+                .collect { dims ->
+                    pty.resize(dims.columns, dims.rows)
+                }
+        }
+        runtime.ioJobs = listOf(stdoutJob, stdinJob, resizeJob)
+    }
+
     private suspend fun pumpStreamToTerminal(adapter: TermlibTerminalAdapter, stream: InputStream) =
         withContext(dispatchers.io) {
             val buffer = ByteArray(8192)
@@ -269,6 +329,8 @@ class WorkspaceSessionCoordinator(
         runtime.ioJobs = emptyList()
         runtime.forwards.forEach { runCatching { it.close() } }
         runtime.forwards.clear()
+        runCatching { runtime.localPty?.close() }
+        runtime.localPty = null
         runCatching { runtime.shell?.close() }
         runtime.shell = null
         runtime.session?.let { session ->
