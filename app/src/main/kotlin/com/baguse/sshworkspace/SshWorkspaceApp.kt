@@ -10,6 +10,7 @@ import com.baguse.sshworkspace.edition.editionModule
 import com.baguse.sshworkspace.feature.sftp.di.sftpFeatureModule
 import com.baguse.sshworkspace.feature.workspace.di.workspaceFeatureModule
 import com.baguse.sshworkspace.poc.DirectSshPocViewModel
+import com.baguse.sshworkspace.service.SshServiceController
 import com.baguse.sshworkspace.ssh.api.SshSessionManager
 import com.baguse.sshworkspace.ssh.implementation.DefaultSshSessionManager
 import com.baguse.sshworkspace.ssh.implementation.SecretResolver
@@ -29,7 +30,7 @@ import org.koin.dsl.module
 class SshWorkspaceApp : Application() {
     override fun onCreate() {
         super.onCreate()
-        startKoin {
+        val koinApp = startKoin {
             androidContext(this@SshWorkspaceApp)
             modules(
                 appModule,
@@ -40,6 +41,7 @@ class SshWorkspaceApp : Application() {
                 sftpFeatureModule,
             )
         }
+        koinApp.koin.get<SshServiceController>().startObserving()
     }
 }
 
@@ -82,5 +84,6 @@ val appModule = module {
         )
     }
     single<SshSessionManager> { get<DefaultSshSessionManager>() }
+    single { SshServiceController(androidContext(), get(), get()) }
     viewModel { DirectSshPocViewModel(get(), get(), get()) }
 }
