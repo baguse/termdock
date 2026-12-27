@@ -371,8 +371,18 @@ class WorkspaceViewModel(
         localUi.update { it.copy(pendingCredentialPrompt = null) }
     }
 
+    fun promptCredentialsForServer(paneId: String, profile: SshConnectionProfile) {
+        localUi.update {
+            it.copy(
+                serverPickerTargetPaneId = null,
+                pendingCredentialPrompt = PendingCredentialPrompt(paneId = paneId, profile = profile),
+            )
+        }
+    }
+
     fun submitCredentialsAndConnect(
         prompt: PendingCredentialPrompt,
+        username: String,
         password: String,
         selectedKey: SshKeyMetadata?,
     ) {
@@ -388,6 +398,7 @@ class WorkspaceViewModel(
                 AuthenticationConfig.Password(credentialId = credId)
             }
             val updatedProfile = prompt.profile.copy(
+                username = username.trim().ifEmpty { prompt.profile.username },
                 authentication = updatedAuth,
                 updatedAt = System.currentTimeMillis(),
             )

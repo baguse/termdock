@@ -75,6 +75,7 @@ fun WorkspaceScreen(
             supportsCloudflared = state.supportsCloudflared,
             importStatusMessage = state.importStatusMessage,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
+            onEditServerCredentials = { profile -> viewModel.promptCredentialsForServer(targetPaneId, profile) },
             onCreateAndConnect = { name, host, port, user, pass, key, transport ->
                 viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, key, transport)
             },
@@ -91,7 +92,7 @@ fun WorkspaceScreen(
         CredentialPromptDialog(
             prompt = prompt,
             sshKeys = state.sshKeys,
-            onSubmit = { pass, key -> viewModel.submitCredentialsAndConnect(prompt, pass, key) },
+            onSubmit = { user, pass, key -> viewModel.submitCredentialsAndConnect(prompt, user, pass, key) },
             onDismiss = viewModel::dismissCredentialPrompt,
         )
     }
@@ -467,6 +468,7 @@ private fun ServerPickerDialog(
     supportsCloudflared: Boolean,
     importStatusMessage: String?,
     onSelectServer: (SshConnectionProfile) -> Unit,
+    onEditServerCredentials: (SshConnectionProfile) -> Unit,
     onCreateAndConnect: (
         name: String,
         host: String,
@@ -557,11 +559,22 @@ private fun ServerPickerDialog(
                                 .fillMaxWidth()
                                 .clickable { onSelectServer(server) },
                         ) {
-                            Text(
-                                text = "${server.name} (${server.username}@${server.hostname}:${server.port})",
-                                style = MaterialTheme.typography.bodyMedium,
-                                modifier = Modifier.padding(10.dp),
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "${server.name} (${server.username}@${server.hostname}:${server.port})",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                TextButton(onClick = { onEditServerCredentials(server) }) {
+                                    Text("Key/Pass")
+                                }
+                            }
                         }
                     }
                 }
@@ -1039,9 +1052,10 @@ private fun CommandPaletteDialog(
 private fun CredentialPromptDialog(
     prompt: PendingCredentialPrompt,
     sshKeys: List<SshKeyMetadata>,
-    onSubmit: (password: String, selectedKey: SshKeyMetadata?) -> Unit,
+    onSubmit: (username: String, password: String, selectedKey: SshKeyMetadata?) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    var username by remember(prompt.profile.id) { mutableStateOf(prompt.profile.username) }
     var useKey by remember { mutableStateOf(sshKeys.isNotEmpty()) }
     var selectedKeyId by remember { mutableStateOf(sshKeys.firstOrNull()?.id) }
     var password by remember { mutableStateOf("") }
@@ -1053,8 +1067,15 @@ private fun CredentialPromptDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text(
-                    text = "${prompt.profile.username}@${prompt.profile.hostname}:${prompt.profile.port}",
+                    text = "${prompt.profile.hostname}:${prompt.profile.port}",
                     style = MaterialTheme.typography.labelMedium,
+                )
+                OutlinedTextField(
+                    value = username,
+                    onValueChange = { username = it },
+                    label = { Text("Username") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     AccessoryChip("Password", !useKey) { useKey = false }
@@ -1089,7 +1110,7 @@ private fun CredentialPromptDialog(
         confirmButton = {
             Button(
                 onClick = {
-                    onSubmit(password, if (useKey) selectedKey else null)
+                    onSubmit(username, password, if (useKey) selectedKey else null)
                 },
             ) {
                 Text("Save & Connect")
