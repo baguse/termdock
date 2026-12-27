@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Close
@@ -53,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
@@ -60,6 +62,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -211,6 +214,14 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showCopyOutputDialog) {
+        CopyOutputDialog(
+            text = state.copyOutputText,
+            urls = state.copyOutputUrls,
+            onDismiss = viewModel::dismissCopyOutputDialog,
+        )
+    }
+
     if (state.showLogsDialog) {
         ConnectionLogDialog(
             onClear = viewModel::clearConnectionLogs,
@@ -238,6 +249,7 @@ fun WorkspaceScreen(
             onOpenTunnels = { viewModel.dismissCommandPalette(); viewModel.openTunnelsDialog() },
             onOpenFiles = { viewModel.dismissCommandPalette(); onOpenFiles() },
             onSearchTerminal = viewModel::openTerminalSearch,
+            onCopyOutput = viewModel::openCopyOutputDialog,
             onOpenLogs = viewModel::openLogsDialog,
             onToggleBroadcast = viewModel::requestBroadcastEnable,
             onRunSnippet = { viewModel.runSnippet(it) },
@@ -246,6 +258,8 @@ fun WorkspaceScreen(
             onDismiss = viewModel::dismissCommandPalette,
         )
     }
+
+    val clipboard = LocalClipboardManager.current
 
     Scaffold(
         modifier = Modifier
@@ -278,12 +292,32 @@ fun WorkspaceScreen(
                             viewModel.openTerminalSearch()
                             true
                         }
+                        event.isShiftPressed && event.key == Key.C -> {
+                            viewModel.openCopyOutputDialog()
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.V -> {
+                            clipboard.getText()?.text?.let { viewModel.pasteText(it) }
+                            true
+                        }
                         event.isShiftPressed && event.key == Key.Tab -> {
                             viewModel.stepTab(-1)
                             true
                         }
                         !event.isShiftPressed && event.key == Key.Tab -> {
                             viewModel.stepTab(1)
+                            true
+                        }
+                        else -> false
+                    }
+                } else if (event.type == KeyEventType.KeyDown && event.isAltPressed && !event.isCtrlPressed) {
+                    when (event.key) {
+                        Key.DirectionLeft -> {
+                            viewModel.stepFocusedPane(-1)
+                            true
+                        }
+                        Key.DirectionRight -> {
+                            viewModel.stepFocusedPane(1)
                             true
                         }
                         else -> false
@@ -372,6 +406,8 @@ fun WorkspaceScreen(
                     onKey = viewModel::sendAccessoryKey,
                     onCtrlC = { viewModel.sendCtrlChar('c') },
                     onText = viewModel::sendAccessoryText,
+                    onCopyOutput = viewModel::openCopyOutputDialog,
+                    onPaste = { clipboard.getText()?.text?.let { viewModel.pasteText(it) } },
                     onRunSnippet = { viewModel.runSnippet(it) },
                     onInsertSnippet = viewModel::insertSnippet,
                 )
@@ -562,6 +598,8 @@ private fun TerminalAccessoryBar(
     onKey: (TerminalKey) -> Unit,
     onCtrlC: () -> Unit,
     onText: (String) -> Unit,
+    onCopyOutput: () -> Unit,
+    onPaste: () -> Unit,
     onRunSnippet: (CommandSnippet) -> Unit,
     onInsertSnippet: (CommandSnippet) -> Unit,
 ) {
@@ -609,6 +647,8 @@ private fun TerminalAccessoryBar(
             AccessoryChip("ALT", altActive, onToggleAlt)
             AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
             AccessoryChip("^C", false, onCtrlC)
+            AccessoryChip("COPY", false, onCopyOutput)
+            AccessoryChip("PASTE", false, onPaste)
             if (snippets.isNotEmpty()) {
                 AccessoryChip("SNIPPETS", showSnippets) { showSnippets = !showSnippets }
             }
@@ -1173,6 +1213,7 @@ private fun CommandPaletteDialog(
     onOpenTunnels: () -> Unit,
     onOpenFiles: () -> Unit,
     onSearchTerminal: () -> Unit,
+    onCopyOutput: () -> Unit,
     onOpenLogs: () -> Unit,
     onToggleBroadcast: () -> Unit,
     onRunSnippet: (CommandSnippet) -> Unit,
@@ -1193,6 +1234,7 @@ private fun CommandPaletteDialog(
         "Open Port Forwarding Tunnels" to onOpenTunnels,
         "Open SFTP File Manager" to onOpenFiles,
         "Search Terminal (Ctrl+Shift+F)" to onSearchTerminal,
+        "Copy Output & URLs (Ctrl+Shift+C)" to onCopyOutput,
         "Connection Logs" to onOpenLogs,
         (if (broadcastEnabled) "Disable Broadcast Input" else "Enable Broadcast Input") to onToggleBroadcast,
     ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) }
@@ -1757,6 +1799,82 @@ private fun ConnectionLogDialog(
                     enabled = logs.isNotEmpty(),
                 ) { Text("Copy") }
                 TextButton(onClick = onClear, enabled = logs.isNotEmpty()) { Text("Clear") }
+                Button(onClick = onDismiss) { Text("Close") }
+            }
+        },
+    )
+}
+
+@Composable
+private fun CopyOutputDialog(
+    text: String,
+    urls: List<String>,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val uriHandler = LocalUriHandler.current
+    val displayText = remember(text) {
+        if (text.length > 16_000) text.takeLast(16_000) else text
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Select / Copy Output & URLs") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                if (urls.isNotEmpty()) {
+                    Text("Detected URLs", style = MaterialTheme.typography.titleSmall)
+                    urls.take(10).forEach { url ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { runCatching { uriHandler.openUri(url) } },
+                        ) {
+                            Text(
+                                text = url,
+                                color = MaterialTheme.colorScheme.onSecondaryContainer,
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.padding(8.dp),
+                            )
+                        }
+                    }
+                    HorizontalDivider()
+                }
+                if (displayText.isBlank()) {
+                    Text(
+                        text = "No terminal output captured yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    Text("Long-press text below to select:", style = MaterialTheme.typography.labelMedium)
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        SelectionContainer {
+                            Text(
+                                text = displayText,
+                                style = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier.padding(10.dp),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { clipboard.setText(AnnotatedString(text)) },
+                    enabled = text.isNotBlank(),
+                ) { Text("Copy All") }
                 Button(onClick = onDismiss) { Text("Close") }
             }
         },

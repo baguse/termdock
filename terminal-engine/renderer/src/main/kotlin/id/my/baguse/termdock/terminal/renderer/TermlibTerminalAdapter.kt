@@ -67,11 +67,20 @@ class TermlibTerminalAdapter(
         }
     }
 
+    fun getRecentPlainText(): String {
+        val snapshot = synchronized(recentTextLock) { recentTextBuffer.toString() }
+        return ansiRegex.replace(snapshot, "")
+    }
+
+    fun extractUrls(): List<String> =
+        urlRegex.findAll(getRecentPlainText())
+            .map { it.value.trimEnd('.', ',', ')', ']', ';', '"', '\'') }
+            .distinct()
+            .toList()
+
     fun searchOutput(query: String, caseSensitive: Boolean = false): List<String> {
         if (query.isEmpty()) return emptyList()
-        val snapshot = synchronized(recentTextLock) { recentTextBuffer.toString() }
-        val clean = ansiRegex.replace(snapshot, "")
-        return clean.lineSequence()
+        return getRecentPlainText().lineSequence()
             .filter { it.contains(query, ignoreCase = !caseSensitive) }
             .toList()
     }
@@ -124,5 +133,6 @@ class TermlibTerminalAdapter(
         const val MOD_ALT = 2
         const val MOD_CTRL = 4
         const val MAX_SEARCH_BUFFER_CHARS = 65_536
+        val urlRegex = Regex("""https?://[^\s<>"'`]+""")
     }
 }

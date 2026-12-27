@@ -185,6 +185,12 @@ class WorkspaceSessionCoordinator(
     fun searchPane(paneId: String, query: String, caseSensitive: Boolean): List<String> =
         runtimes[paneId]?.adapter?.searchOutput(query, caseSensitive).orEmpty()
 
+    fun getPaneTranscript(paneId: String): String =
+        runtimes[paneId]?.adapter?.getRecentPlainText().orEmpty()
+
+    fun getPaneUrls(paneId: String): List<String> =
+        runtimes[paneId]?.adapter?.extractUrls().orEmpty()
+
     fun startLocalForward(
         paneId: String,
         localPort: Int,

@@ -57,6 +57,9 @@ data class WorkspaceUiState(
     val showCommandPalette: Boolean = false,
     val showTerminalSearch: Boolean = false,
     val terminalSearchMatches: List<String> = emptyList(),
+    val showCopyOutputDialog: Boolean = false,
+    val copyOutputText: String = "",
+    val copyOutputUrls: List<String> = emptyList(),
     val pendingSnippetConfirm: CommandSnippet? = null,
     val pendingStartupCommand: PendingStartupCommand? = null,
     val tabOptionsTarget: WorkspaceTab? = null,
@@ -91,6 +94,9 @@ class WorkspaceViewModel(
         val showCommandPalette: Boolean = false,
         val showTerminalSearch: Boolean = false,
         val terminalSearchMatches: List<String> = emptyList(),
+        val showCopyOutputDialog: Boolean = false,
+        val copyOutputText: String = "",
+        val copyOutputUrls: List<String> = emptyList(),
         val pendingSnippetConfirm: CommandSnippet? = null,
         val pendingStartupCommand: PendingStartupCommand? = null,
         val tabOptionsTargetId: String? = null,
@@ -141,6 +147,9 @@ class WorkspaceViewModel(
             showCommandPalette = local.showCommandPalette,
             showTerminalSearch = local.showTerminalSearch,
             terminalSearchMatches = local.terminalSearchMatches,
+            showCopyOutputDialog = local.showCopyOutputDialog,
+            copyOutputText = local.copyOutputText,
+            copyOutputUrls = local.copyOutputUrls,
             pendingSnippetConfirm = local.pendingSnippetConfirm,
             pendingStartupCommand = local.pendingStartupCommand,
             tabOptionsTarget = selectedWorkspace?.tabs?.firstOrNull { it.id == local.tabOptionsTargetId },
@@ -300,6 +309,38 @@ class WorkspaceViewModel(
         val focused = focusedPaneId() ?: return
         val matches = coordinator.searchPane(focused, query, caseSensitive)
         localUi.update { it.copy(terminalSearchMatches = matches) }
+    }
+
+    fun openCopyOutputDialog() {
+        val focused = focusedPaneId() ?: return
+        val text = coordinator.getPaneTranscript(focused)
+        val urls = coordinator.getPaneUrls(focused)
+        localUi.update {
+            it.copy(
+                showCopyOutputDialog = true,
+                showCommandPalette = false,
+                copyOutputText = text,
+                copyOutputUrls = urls,
+            )
+        }
+    }
+
+    fun dismissCopyOutputDialog() {
+        localUi.update { it.copy(showCopyOutputDialog = false) }
+    }
+
+    fun pasteText(text: String) {
+        if (text.isEmpty()) return
+        writeToFocusedOrBroadcast(text)
+    }
+
+    fun stepFocusedPane(delta: Int) {
+        val tab = activeTab() ?: return
+        val panes = PaneTreeOps.collectPaneIds(tab.rootPane)
+        if (panes.size <= 1) return
+        val idx = panes.indexOf(tab.focusedPaneId).takeIf { it >= 0 } ?: 0
+        val nextIdx = (idx + delta).mod(panes.size)
+        focusPane(panes[nextIdx])
     }
 
     fun requestBroadcastEnable() {
