@@ -332,8 +332,16 @@ class WorkspaceViewModel(
             return
         }
         localUi.update { it.copy(pendingSnippetConfirm = null, showCommandPalette = false) }
-        val focused = focusedPaneId() ?: return
         val payload = if (snippet.command.endsWith("\n")) snippet.command else "${snippet.command}\n"
+        writeToFocusedOrBroadcast(payload)
+    }
+
+    fun insertSnippet(snippet: CommandSnippet) {
+        writeToFocusedOrBroadcast(snippet.command)
+    }
+
+    private fun writeToFocusedOrBroadcast(payload: String) {
+        val focused = focusedPaneId() ?: return
         if (localUi.value.broadcastEnabled) {
             val tab = activeTab() ?: return
             PaneTreeOps.collectPaneIds(tab.rootPane).forEach { id ->
@@ -358,6 +366,12 @@ class WorkspaceViewModel(
                     requiresConfirmation = requiresConfirmation,
                 ),
             )
+        }
+    }
+
+    fun deleteSnippet(id: String) {
+        viewModelScope.launch {
+            snippetRepository.deleteSnippet(id)
         }
     }
 

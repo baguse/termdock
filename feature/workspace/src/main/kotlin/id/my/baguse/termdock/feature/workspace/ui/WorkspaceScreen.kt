@@ -30,10 +30,12 @@ import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -240,6 +242,7 @@ fun WorkspaceScreen(
             onToggleBroadcast = viewModel::requestBroadcastEnable,
             onRunSnippet = { viewModel.runSnippet(it) },
             onSaveSnippet = viewModel::saveSnippet,
+            onDeleteSnippet = viewModel::deleteSnippet,
             onDismiss = viewModel::dismissCommandPalette,
         )
     }
@@ -363,11 +366,14 @@ fun WorkspaceScreen(
                 TerminalAccessoryBar(
                     ctrlActive = state.ctrlActive,
                     altActive = state.altActive,
+                    snippets = state.snippets,
                     onToggleCtrl = viewModel::toggleCtrl,
                     onToggleAlt = viewModel::toggleAlt,
                     onKey = viewModel::sendAccessoryKey,
                     onCtrlC = { viewModel.sendCtrlChar('c') },
                     onText = viewModel::sendAccessoryText,
+                    onRunSnippet = { viewModel.runSnippet(it) },
+                    onInsertSnippet = viewModel::insertSnippet,
                 )
             }
         }
@@ -545,17 +551,51 @@ private fun WorkspaceTabBar(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TerminalAccessoryBar(
     ctrlActive: Boolean,
     altActive: Boolean,
+    snippets: List<CommandSnippet>,
     onToggleCtrl: () -> Unit,
     onToggleAlt: () -> Unit,
     onKey: (TerminalKey) -> Unit,
     onCtrlC: () -> Unit,
     onText: (String) -> Unit,
+    onRunSnippet: (CommandSnippet) -> Unit,
+    onInsertSnippet: (CommandSnippet) -> Unit,
 ) {
+    var showSnippets by remember { mutableStateOf(false) }
+
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
+        if (showSnippets && snippets.isNotEmpty()) {
+            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState())
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                snippets.forEach { snippet ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer,
+                        shape = RoundedCornerShape(6.dp),
+                        modifier = Modifier.combinedClickable(
+                            onClick = { onRunSnippet(snippet) },
+                            onLongClick = { onInsertSnippet(snippet) },
+                        ),
+                    ) {
+                        Text(
+                            text = snippet.name,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+        }
         HorizontalDivider(color = MaterialTheme.colorScheme.outline)
         Row(
             modifier = Modifier
@@ -569,6 +609,9 @@ private fun TerminalAccessoryBar(
             AccessoryChip("ALT", altActive, onToggleAlt)
             AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
             AccessoryChip("^C", false, onCtrlC)
+            if (snippets.isNotEmpty()) {
+                AccessoryChip("SNIPPETS", showSnippets) { showSnippets = !showSnippets }
+            }
             AccessoryChip("/", false) { onText("/") }
             AccessoryChip("-", false) { onText("-") }
             AccessoryChip("|", false) { onText("|") }
@@ -1134,12 +1177,14 @@ private fun CommandPaletteDialog(
     onToggleBroadcast: () -> Unit,
     onRunSnippet: (CommandSnippet) -> Unit,
     onSaveSnippet: (name: String, command: String, requiresConfirmation: Boolean) -> Unit,
+    onDeleteSnippet: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var showNewSnippet by remember { mutableStateOf(false) }
     var snippetName by remember { mutableStateOf("") }
     var snippetCmd by remember { mutableStateOf("") }
+    var requireConfirm by remember { mutableStateOf(false) }
 
     val actions = listOf(
         "New Tab (Ctrl+Shift+T)" to onNewTab,
@@ -1213,12 +1258,20 @@ private fun CommandPaletteDialog(
                         singleLine = true,
                         modifier = Modifier.fillMaxWidth(),
                     )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable { requireConfirm = !requireConfirm },
+                    ) {
+                        Checkbox(checked = requireConfirm, onCheckedChange = { requireConfirm = it })
+                        Text("Require confirmation before running", style = MaterialTheme.typography.bodySmall)
+                    }
                     Button(
                         onClick = {
                             if (snippetName.isNotBlank() && snippetCmd.isNotBlank()) {
-                                onSaveSnippet(snippetName, snippetCmd, false)
+                                onSaveSnippet(snippetName, snippetCmd, requireConfirm)
                                 snippetName = ""
                                 snippetCmd = ""
+                                requireConfirm = false
                                 showNewSnippet = false
                             }
                         },
@@ -1235,13 +1288,25 @@ private fun CommandPaletteDialog(
                             .fillMaxWidth()
                             .clickable { onRunSnippet(snippet) },
                     ) {
-                        Column(modifier = Modifier.padding(10.dp)) {
-                            Text(snippet.name, style = MaterialTheme.typography.bodyMedium)
-                            Text(
-                                text = snippet.command,
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+                        Row(
+                            modifier = Modifier.padding(start = 10.dp, top = 8.dp, bottom = 8.dp, end = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(snippet.name, style = MaterialTheme.typography.bodyMedium)
+                                Text(
+                                    text = snippet.command,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            IconButton(onClick = { onDeleteSnippet(snippet.id) }) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Close,
+                                    contentDescription = "Delete snippet",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
                         }
                     }
                 }
