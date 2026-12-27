@@ -5,6 +5,7 @@ import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
 import com.baguse.sshworkspace.ssh.api.ActivePortForward
 import com.baguse.sshworkspace.ssh.api.PtyConfig
+import com.baguse.sshworkspace.ssh.api.SftpChannel
 import com.baguse.sshworkspace.ssh.api.SshSession
 import com.baguse.sshworkspace.ssh.api.SshSessionState
 import com.baguse.sshworkspace.ssh.api.SshShellChannel
@@ -57,6 +58,14 @@ internal class SshjSession(
             SshjShellChannel(sshSession, shell, dispatchers)
         } catch (e: Exception) {
             throw SshException(SshError.Unknown("Failed to open PTY shell: ${e.message}", e), cause = e)
+        }
+    }
+
+    override suspend fun openSftp(): SftpChannel = withContext(dispatchers.io) {
+        try {
+            SshjSftpChannel(client.newSFTPClient(), dispatchers)
+        } catch (e: Exception) {
+            throw SshException(SshError.Unknown("Failed to open SFTP channel: ${e.message}", e), cause = e)
         }
     }
 

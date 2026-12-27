@@ -53,6 +53,7 @@ import com.baguse.sshworkspace.terminal.api.TerminalKey
 fun WorkspaceScreen(
     edition: String,
     viewModel: WorkspaceViewModel,
+    onOpenFiles: () -> Unit = {},
 ) {
     val state by viewModel.uiState.collectAsState()
     val workspace = state.workspace
@@ -141,6 +142,7 @@ fun WorkspaceScreen(
                     onSplitHorizontal = { viewModel.splitFocusedPane(SplitDirection.HORIZONTAL) },
                     onSplitVertical = { viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
                     onOpenTunnels = viewModel::openTunnelsDialog,
+                    onOpenFiles = onOpenFiles,
                 )
 
                 val paneCount = PaneTreeOps.collectPaneIds(activeTab.rootPane).size
@@ -187,6 +189,7 @@ private fun WorkspaceTabBar(
     onSplitHorizontal: () -> Unit,
     onSplitVertical: () -> Unit,
     onOpenTunnels: () -> Unit,
+    onOpenFiles: () -> Unit,
 ) {
     Row(
         modifier = Modifier
@@ -275,6 +278,17 @@ private fun WorkspaceTabBar(
             ) {
                 Text(
                     text = "Tunnels",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.clickable(onClick = onOpenFiles),
+            ) {
+                Text(
+                    text = "Files",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )

@@ -18,6 +18,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.core.designsystem.SshWorkspaceTheme
+import com.baguse.sshworkspace.feature.sftp.SftpViewModel
+import com.baguse.sshworkspace.feature.sftp.ui.SftpScreen
 import com.baguse.sshworkspace.feature.workspace.WorkspaceViewModel
 import com.baguse.sshworkspace.feature.workspace.ui.WorkspaceScreen
 import com.baguse.sshworkspace.poc.UnknownHostPromptState
@@ -28,6 +30,7 @@ import org.koin.androidx.viewmodel.ext.android.viewModel
 class MainActivity : ComponentActivity() {
     private val hostTrustBridge: HostTrustBridge by inject()
     private val workspaceViewModel: WorkspaceViewModel by viewModel()
+    private val sftpViewModel: SftpViewModel by viewModel()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -35,6 +38,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             SshWorkspaceTheme(darkTheme = true) {
                 var hostPrompt by remember { mutableStateOf<UnknownHostPromptState?>(null) }
+                var showFiles by remember { mutableStateOf(false) }
 
                 DisposableEffect(Unit) {
                     hostTrustBridge.activeHandler.value = { host, port, algo, fp ->
@@ -74,10 +78,18 @@ class MainActivity : ComponentActivity() {
                     )
                 }
 
-                WorkspaceScreen(
-                    edition = BuildConfig.FLAVOR,
-                    viewModel = workspaceViewModel,
-                )
+                if (showFiles) {
+                    SftpScreen(
+                        viewModel = sftpViewModel,
+                        onBackToWorkspace = { showFiles = false },
+                    )
+                } else {
+                    WorkspaceScreen(
+                        edition = BuildConfig.FLAVOR,
+                        viewModel = workspaceViewModel,
+                        onOpenFiles = { showFiles = true },
+                    )
+                }
             }
         }
     }

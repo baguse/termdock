@@ -44,12 +44,46 @@ interface ActivePortForward {
     suspend fun close()
 }
 
+data class RemoteFileEntry(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val permissions: Int,
+    val modifiedAtEpochSec: Long,
+)
+
+interface SftpChannel {
+    suspend fun canonicalPath(path: String): String
+    suspend fun listDirectory(path: String): List<RemoteFileEntry>
+    suspend fun stat(path: String): RemoteFileEntry?
+    suspend fun createDirectory(path: String)
+    suspend fun rename(oldPath: String, newPath: String)
+    suspend fun delete(path: String, isDirectory: Boolean)
+    suspend fun chmod(path: String, permissions: Int)
+    suspend fun downloadFile(
+        remotePath: String,
+        localOut: OutputStream,
+        onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    )
+
+    suspend fun uploadFile(
+        localIn: InputStream,
+        remotePath: String,
+        totalBytes: Long,
+        onProgress: (bytesTransferred: Long, totalBytes: Long) -> Unit = { _, _ -> },
+    )
+
+    suspend fun close()
+}
+
 interface SshSession {
     val sessionId: String
     val profileId: String
     val state: StateFlow<SshSessionState>
 
     suspend fun openShell(pty: PtyConfig = PtyConfig()): SshShellChannel
+    suspend fun openSftp(): SftpChannel
     suspend fun startLocalForward(
         localHost: String = "127.0.0.1",
         localPort: Int,

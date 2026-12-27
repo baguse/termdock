@@ -62,6 +62,7 @@ dependencies {
     implementation(project(":domain:connection"))
     implementation(project(":domain:workspace"))
     implementation(project(":feature:workspace"))
+    implementation(project(":feature:sftp"))
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
     "extendedImplementation"(project(":integrations:cloudflared"))
