@@ -1,0 +1,204 @@
+package com.baguse.sshworkspace.ssh.implementation
+
+import com.baguse.sshworkspace.core.common.AppDispatchers
+import com.baguse.sshworkspace.core.common.SshError
+import com.baguse.sshworkspace.core.common.SshException
+import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
+import com.baguse.sshworkspace.domain.connection.ServerRepository
+import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
+import com.baguse.sshworkspace.domain.connection.TransportConfig
+import com.baguse.sshworkspace.ssh.api.HostKeyVerifier
+import com.baguse.sshworkspace.ssh.api.SshSession
+import com.baguse.sshworkspace.ssh.api.SshSessionManager
+import com.baguse.sshworkspace.ssh.api.SshSessionSnapshot
+import com.baguse.sshworkspace.ssh.api.SshSessionState
+import com.baguse.sshworkspace.transport.api.SshTransportConfig
+import com.baguse.sshworkspace.transport.api.SshTransportProvider
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.withContext
+import net.schmizz.sshj.DefaultConfig
+import net.schmizz.sshj.SSHClient
+import net.schmizz.sshj.userauth.UserAuthException
+import java.io.StringReader
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+/**
+ * Provides decrypted credentials on demand without leaking them into Room or logs.
+ */
+fun interface SecretResolver {
+    suspend fun resolve(credentialId: String): String?
+}
+
+/**
+ * Prompts the user when connecting to an unknown host key.
+ */
+fun interface UnknownHostPrompt {
+    suspend fun confirmTrust(
+        hostname: String,
+        port: Int,
+        algorithm: String,
+        fingerprint: String,
+    ): Boolean
+}
+
+class DefaultSshSessionManager(
+    private val serverRepository: ServerRepository,
+    private val transportProviders: List<SshTransportProvider>,
+    private val hostKeyVerifier: HostKeyVerifier,
+    private val secretResolver: SecretResolver,
+    private val unknownHostPrompt: UnknownHostPrompt,
+    private val dispatchers: AppDispatchers,
+) : SshSessionManager {
+
+    private val sessions = ConcurrentHashMap<String, SshjSession>()
+    private val snapshots = MutableStateFlow<List<SshSessionSnapshot>>(emptyList())
+
+    override suspend fun connect(profileId: String): SshSession {
+        val profile = serverRepository.getServer(profileId)
+            ?: throw SshException(SshError.Unknown("Server profile not found: $profileId"))
+        return connectWithProfile(profile)
+    }
+
+    suspend fun connectWithProfile(profile: SshConnectionProfile): SshSession =
+        withContext(dispatchers.io) {
+            val transportConfig = profile.toTransportConfig()
+            val provider = transportProviders.firstOrNull { it.supports(transportConfig) }
+                ?: throw SshException(
+                    SshError.ProxyConnectionFailed(
+                        providerId = profile.transport::class.simpleName ?: "unknown",
+                        reason = "No transport provider registered for ${profile.transport}",
+                    ),
+                )
+
+            val transport = provider.connect(transportConfig)
+            val client = SSHClient(DefaultConfig())
+            client.socketFactory = SshTransportSocketFactory(transport)
+            client.addHostKeyVerifier(
+                SshjHostKeyVerifierAdapter(
+                    delegate = hostKeyVerifier,
+                    onUnknownHost = { host, port, algo, fp ->
+                        unknownHostPrompt.confirmTrust(host, port, algo, fp)
+                    },
+                ),
+            )
+            client.connection.keepAlive.keepAliveInterval = profile.keepAliveIntervalSeconds
+
+            try {
+                client.connect(profile.hostname, profile.port)
+                authenticate(client, profile)
+            } catch (e: SshException) {
+                runCatching { client.close() }
+                runCatching { transport.close() }
+                throw e
+            } catch (e: UserAuthException) {
+                runCatching { client.close() }
+                runCatching { transport.close() }
+                throw SshException(SshError.AuthenticationFailed(e.message), cause = e)
+            } catch (e: Exception) {
+                runCatching { client.close() }
+                runCatching { transport.close() }
+                val rootSsh = e.findSshException()
+                if (rootSsh != null) throw rootSsh
+                throw SshException(SshError.Unknown("SSH connection failed: ${e.message}", e), cause = e)
+            }
+
+            val sessionId = UUID.randomUUID().toString()
+            val session = SshjSession(
+                sessionId = sessionId,
+                profileId = profile.id,
+                client = client,
+                transport = transport,
+                dispatchers = dispatchers,
+                onDisconnect = { id ->
+                    sessions.remove(id)
+                    publishSnapshots()
+                },
+            )
+            sessions[sessionId] = session
+            publishSnapshots()
+            session
+        }
+
+    override suspend fun disconnect(sessionId: String) {
+        val session = sessions.remove(sessionId) ?: return
+        publishSnapshots()
+        session.disconnect()
+    }
+
+    override fun getSession(sessionId: String): SshSession? = sessions[sessionId]
+
+    override fun observeSessions(): Flow<List<SshSessionSnapshot>> = snapshots.asStateFlow()
+
+    private suspend fun authenticate(client: SSHClient, profile: SshConnectionProfile) {
+        when (val auth = profile.authentication) {
+            is AuthenticationConfig.Password -> {
+                val password = secretResolver.resolve(auth.credentialId)
+                    ?: throw SshException(SshError.AuthenticationFailed("Missing password credential"))
+                client.authPassword(profile.username, password)
+            }
+
+            is AuthenticationConfig.PrivateKey -> {
+                val privateKeyPem = secretResolver.resolve(auth.keyId)
+                    ?: throw SshException(SshError.AuthenticationFailed("Missing private key"))
+                val passphrase = auth.passphraseCredentialId?.let { secretResolver.resolve(it) }
+                val keyProvider = if (passphrase != null) {
+                    client.loadKeys(privateKeyPem, null, net.schmizz.sshj.userauth.password.PasswordUtils.createOneOff(passphrase.toCharArray()))
+                } else {
+                    client.loadKeys(StringReader(privateKeyPem).readText(), null, null)
+                }
+                client.authPublickey(profile.username, keyProvider)
+            }
+
+            is AuthenticationConfig.Agent -> {
+                throw SshException(SshError.AuthenticationFailed("SSH agent authentication is not yet supported"))
+            }
+        }
+    }
+
+    private fun SshConnectionProfile.toTransportConfig(): SshTransportConfig =
+        when (val t = transport) {
+            is TransportConfig.Direct -> SshTransportConfig.DirectTcp(
+                hostname = hostname,
+                port = port,
+                connectTimeoutMs = connectTimeoutMs,
+            )
+
+            is TransportConfig.Cloudflared -> SshTransportConfig.Cloudflared(
+                hostname = t.hostname,
+                connectorId = t.connectorId,
+                connectTimeoutMs = connectTimeoutMs,
+            )
+
+            is TransportConfig.Socks5,
+            is TransportConfig.HttpConnect,
+            is TransportConfig.JumpHost,
+            -> throw SshException(
+                SshError.ProxyConnectionFailed(
+                    providerId = t::class.simpleName ?: "proxy",
+                    reason = "Transport ${t::class.simpleName} is not yet implemented",
+                ),
+            )
+        }
+
+    private fun publishSnapshots() {
+        snapshots.value = sessions.values.map {
+            SshSessionSnapshot(
+                sessionId = it.sessionId,
+                profileId = it.profileId,
+                state = it.state.value,
+            )
+        }
+    }
+
+    private fun Throwable.findSshException(): SshException? {
+        var cur: Throwable? = this
+        while (cur != null) {
+            if (cur is SshException) return cur
+            cur = cur.cause
+        }
+        return null
+    }
+}

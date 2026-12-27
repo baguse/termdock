@@ -27,6 +27,7 @@ dependencies {
     implementation(project(":core:common"))
     implementation(project(":domain:connection"))
     implementation(project(":domain:workspace"))
+    implementation(project(":ssh:api"))
 
     implementation(libs.room.runtime)
     implementation(libs.room.ktx)

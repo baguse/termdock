@@ -64,7 +64,9 @@ dependencies {
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
     implementation(project(":ssh:api"))
+    implementation(project(":ssh:implementation"))
     implementation(project(":terminal-engine:api"))
+    implementation(project(":terminal-engine:renderer"))
 
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)
