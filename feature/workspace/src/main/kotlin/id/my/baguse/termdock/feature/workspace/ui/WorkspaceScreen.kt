@@ -1140,16 +1140,34 @@ private fun TunnelsDialog(
     var port1 by remember { mutableStateOf("8080") }
     var destHost by remember { mutableStateOf("127.0.0.1") }
     var port2 by remember { mutableStateOf("3000") }
+    val uriHandler = LocalUriHandler.current
+    val localPortRegex = remember { Regex("""^L\s+(?:[\d.]+:)?(\d+)\b""") }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Port Forwarding (-L / -R / -D)") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     AccessoryChip("Local (-L)", mode == "L") { mode = "L" }
                     AccessoryChip("Remote (-R)", mode == "R") { mode = "R" }
                     AccessoryChip("Dynamic (-D)", mode == "D") { mode = "D"; port1 = "1080" }
+                }
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    listOf(3000, 5173, 8000, 8080).forEach { p ->
+                        AccessoryChip("+$p", false) {
+                            onStartLocalForward(p, "127.0.0.1", p)
+                        }
+                    }
+                    AccessoryChip("+SOCKS 1080", false) {
+                        onStartDynamicForward(1080)
+                    }
                 }
                 if (forwards.isEmpty()) {
                     Text(
@@ -1159,12 +1177,20 @@ private fun TunnelsDialog(
                     )
                 } else {
                     forwards.forEach { fwd ->
+                        val localPort = localPortRegex.find(fwd.description)?.groupValues?.getOrNull(1)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(fwd.description, style = MaterialTheme.typography.labelMedium, modifier = Modifier.weight(1f))
+                            if (localPort != null) {
+                                TextButton(onClick = {
+                                    runCatching { uriHandler.openUri("http://127.0.0.1:$localPort") }
+                                }) {
+                                    Text("Open")
+                                }
+                            }
                             TextButton(onClick = { onStopForward(fwd.id) }) {
                                 Text("Stop")
                             }
