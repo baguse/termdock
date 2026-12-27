@@ -1,6 +1,7 @@
 package com.baguse.sshworkspace.integrations.cloudflared
 
 import android.content.Context
+import android.util.Log
 import com.baguse.sshworkspace.core.common.AppDispatchers
 import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
@@ -54,6 +55,7 @@ class CloudflaredTransportProvider(
         }
 
         return withContext(dispatchers.io) {
+            val cloudflaredHome = File(context.filesDir, "cloudflared").apply { mkdirs() }
             val process = try {
                 ProcessBuilder(
                     binary.absolutePath,
@@ -61,9 +63,11 @@ class CloudflaredTransportProvider(
                     "ssh",
                     "--hostname",
                     config.hostname,
-                )
-                    .redirectErrorStream(false)
-                    .start()
+                ).apply {
+                    environment()["HOME"] = cloudflaredHome.absolutePath
+                    environment()["TMPDIR"] = context.cacheDir.absolutePath
+                    redirectErrorStream(false)
+                }.start()
             } catch (e: Exception) {
                 throw SshException(
                     SshError.ProxyConnectionFailed(
@@ -82,6 +86,8 @@ class CloudflaredTransportProvider(
                             val authUrl = CloudflaredStderrParser.extractAuthUrl(line)
                             if (authUrl != null && seenUrls.add(authUrl)) {
                                 authHandler.openAuthUrl(authUrl)
+                            } else if (!line.contains("token=", ignoreCase = true)) {
+                                Log.w("Cloudflared", line)
                             }
                         }
                     }
