@@ -206,11 +206,23 @@ class SftpViewModel(
 
     fun enqueueDownload(entry: RemoteFileEntry) {
         if (entry.isDirectory) return
-        val localTarget = File(_uiState.value.localPath, entry.name)
+        val localDir = File(_uiState.value.localPath)
+        val safeName = entry.name.trim()
+        if (safeName.isEmpty() || safeName == "." || safeName == ".." || safeName.contains('/') || safeName.contains('\\')) {
+            _uiState.update { it.copy(errorMessage = "Unsafe remote filename rejected: ${entry.name}") }
+            return
+        }
+        val localTarget = File(localDir, safeName)
+        val dirCanonical = localDir.canonicalPath
+        val targetCanonical = localTarget.canonicalPath
+        if (!targetCanonical.startsWith("$dirCanonical${File.separator}")) {
+            _uiState.update { it.copy(errorMessage = "Path traversal rejected: ${entry.name}") }
+            return
+        }
         val item = SftpTransferItem(
             id = UUID.randomUUID().toString(),
             direction = TransferDirection.DOWNLOAD,
-            fileName = entry.name,
+            fileName = safeName,
             localPath = localTarget.absolutePath,
             remotePath = entry.path,
             totalBytes = entry.sizeBytes,
@@ -252,6 +264,12 @@ class SftpViewModel(
 
     fun openRemoteEditor(entry: RemoteFileEntry) {
         if (entry.isDirectory) return
+        if (entry.sizeBytes > MAX_EDITOR_FILE_BYTES) {
+            _uiState.update {
+                it.copy(errorMessage = "File too large for in-app editor (${entry.sizeBytes} B; max 1 MB). Download instead.")
+            }
+            return
+        }
         val channel = sftpChannel ?: return
         viewModelScope.launch {
             runCatching {
@@ -423,5 +441,9 @@ class SftpViewModel(
         super.onCleared()
         transferJobs.values.forEach { it.cancel() }
         viewModelScope.launch { runCatching { sftpChannel?.close() } }
+    }
+
+    private companion object {
+        const val MAX_EDITOR_FILE_BYTES = 1_048_576L
     }
 }
