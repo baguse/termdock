@@ -88,6 +88,6 @@ val appModule = module {
         )
     }
     single<SshSessionManager> { get<DefaultSshSessionManager>() }
-    single { SshServiceController(androidContext(), get(), get()) }
+    single { SshServiceController(androidContext(), get(), get(), get()) }
     viewModel { DirectSshPocViewModel(get(), get(), get()) }
 }

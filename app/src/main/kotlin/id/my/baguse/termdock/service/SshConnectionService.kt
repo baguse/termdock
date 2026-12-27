@@ -10,19 +10,23 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
+import android.os.PowerManager
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import id.my.baguse.termdock.MainActivity
+import id.my.baguse.termdock.R
 import id.my.baguse.termdock.core.common.AppDispatchers
+import id.my.baguse.termdock.feature.workspace.PaneConnectionState
+import id.my.baguse.termdock.feature.workspace.WorkspaceSessionCoordinator
 import id.my.baguse.termdock.ssh.api.SshSessionManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import org.koin.android.ext.android.inject
 
@@ -33,23 +37,33 @@ import org.koin.android.ext.android.inject
 class SshConnectionService : Service() {
 
     private val sessionManager: SshSessionManager by inject()
+    private val coordinator: WorkspaceSessionCoordinator by inject()
     private val dispatchers: AppDispatchers by inject()
     private val scope by lazy { CoroutineScope(SupervisorJob() + dispatchers.main) }
     private var observerJob: Job? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         ensureNotificationChannel()
+        acquireWakeLock()
         startForegroundWithCount(sessionCount = 1)
         observerJob = scope.launch {
-            sessionManager.observeSessions()
-                .map { it.size }
+            combine(
+                sessionManager.observeSessions(),
+                coordinator.paneStates,
+            ) { sessions, panes ->
+                val connectedPanes = panes.values.count { it is PaneConnectionState.Connected }
+                maxOf(sessions.size, connectedPanes)
+            }
                 .distinctUntilChanged()
                 .collect { count ->
                     if (count <= 0) {
+                        releaseWakeLock()
                         ServiceCompat.stopForeground(this@SshConnectionService, ServiceCompat.STOP_FOREGROUND_REMOVE)
                         stopSelf()
                     } else {
+                        acquireWakeLock()
                         startForegroundWithCount(count)
                     }
                 }
@@ -59,6 +73,11 @@ class SshConnectionService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_DISCONNECT_ALL) {
             scope.launch(dispatchers.io) {
+                val connectedPaneIds = coordinator.paneStates.value
+                    .filterValues { it is PaneConnectionState.Connected || it is PaneConnectionState.Connecting }
+                    .keys
+                    .toList()
+                connectedPaneIds.forEach { paneId -> coordinator.disconnectPane(paneId) }
                 val activeIds = sessionManager.observeSessions().firstOrNull().orEmpty().map { it.sessionId }
                 activeIds.forEach { id -> runCatching { sessionManager.disconnect(id) } }
             }
@@ -70,8 +89,25 @@ class SshConnectionService : Service() {
 
     override fun onDestroy() {
         observerJob?.cancel()
+        releaseWakeLock()
         scope.cancel()
         super.onDestroy()
+    }
+
+    private fun acquireWakeLock() {
+        if (wakeLock?.isHeld == true) return
+        val pm = getSystemService(PowerManager::class.java) ?: return
+        wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "Termdock:SshKeepAlive").apply {
+            setReferenceCounted(false)
+            acquire()
+        }
+    }
+
+    private fun releaseWakeLock() {
+        wakeLock?.let { wl ->
+            if (wl.isHeld) runCatching { wl.release() }
+        }
+        wakeLock = null
     }
 
     private fun startForegroundWithCount(sessionCount: Int) {
@@ -109,9 +145,9 @@ class SshConnectionService : Service() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val label = if (sessionCount == 1) "1 active SSH session" else "$sessionCount active SSH sessions"
+        val label = if (sessionCount == 1) "1 active terminal session" else "$sessionCount active terminal sessions"
         return NotificationCompat.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
+            .setSmallIcon(R.drawable.ic_stat_terminal)
             .setContentTitle("Termdock")
             .setContentText(label)
             .setOngoing(true)
@@ -155,6 +191,7 @@ class SshConnectionService : Service() {
 class SshServiceController(
     private val context: Context,
     private val sessionManager: SshSessionManager,
+    private val coordinator: WorkspaceSessionCoordinator,
     dispatchers: AppDispatchers,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.main)
@@ -162,8 +199,12 @@ class SshServiceController(
     fun startObserving() {
         scope.launch {
             var wasActive = false
-            sessionManager.observeSessions()
-                .map { it.isNotEmpty() }
+            combine(
+                sessionManager.observeSessions(),
+                coordinator.paneStates,
+            ) { sessions, panes ->
+                sessions.isNotEmpty() || panes.values.any { it is PaneConnectionState.Connected }
+            }
                 .distinctUntilChanged()
                 .collect { isActive ->
                     if (isActive && !wasActive) {
