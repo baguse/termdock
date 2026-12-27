@@ -49,8 +49,8 @@ sealed interface PaneNode {
     }
 
     companion object {
-        const val MIN_SPLIT_RATIO = 0.15f
-        const val MAX_SPLIT_RATIO = 0.85f
+        const val MIN_SPLIT_RATIO = 0.25f
+        const val MAX_SPLIT_RATIO = 0.75f
         const val DEFAULT_SPLIT_RATIO = 0.5f
     }
 }

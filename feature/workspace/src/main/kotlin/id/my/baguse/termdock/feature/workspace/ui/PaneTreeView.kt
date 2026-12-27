@@ -158,6 +158,13 @@ private fun SplitPaneContainer(
         val totalSizePx = with(density) {
             if (split.direction == SplitDirection.HORIZONTAL) maxWidth.toPx() else maxHeight.toPx()
         }.coerceAtLeast(1f)
+        val minPanePx = with(density) { 160.dp.toPx() }
+        val minRatio = if (totalSizePx > minPanePx * 2f) {
+            maxOf(PaneNode.MIN_SPLIT_RATIO, minPanePx / totalSizePx)
+        } else {
+            PaneNode.MIN_SPLIT_RATIO
+        }
+        val maxRatio = (1f - minRatio).coerceAtMost(PaneNode.MAX_SPLIT_RATIO)
 
         if (split.direction == SplitDirection.HORIZONTAL) {
             Row(modifier = Modifier.fillMaxSize()) {
@@ -189,7 +196,7 @@ private fun SplitPaneContainer(
                     },
                     onDragDelta = { deltaPx ->
                         dragRatio.floatValue = (dragRatio.floatValue + deltaPx / totalSizePx)
-                            .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                            .coerceIn(minRatio, maxRatio)
                     },
                     onDragFinished = {
                         val target = dragRatio.floatValue
@@ -258,7 +265,7 @@ private fun SplitPaneContainer(
                     },
                     onDragDelta = { deltaPx ->
                         dragRatio.floatValue = (dragRatio.floatValue + deltaPx / totalSizePx)
-                            .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                            .coerceIn(minRatio, maxRatio)
                     },
                     onDragFinished = {
                         val target = dragRatio.floatValue
