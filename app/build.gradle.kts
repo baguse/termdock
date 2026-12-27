@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.baguse.sshworkspace"
+    namespace = "id.my.baguse.termdock"
     compileSdk = 37
 
     defaultConfig {

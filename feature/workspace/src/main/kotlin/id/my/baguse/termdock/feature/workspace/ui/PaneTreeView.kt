@@ -1,0 +1,443 @@
+package id.my.baguse.termdock.feature.workspace.ui
+
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.ErrorOutline
+import androidx.compose.material.icons.rounded.Link
+import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import id.my.baguse.termdock.domain.workspace.PaneNode
+import id.my.baguse.termdock.domain.workspace.SplitDirection
+import id.my.baguse.termdock.feature.workspace.PaneConnectionState
+import id.my.baguse.termdock.feature.workspace.WorkspaceSessionCoordinator
+import id.my.baguse.termdock.terminal.renderer.WorkspaceTerminalView
+
+@Composable
+fun PaneTreeView(
+    node: PaneNode,
+    focusedPaneId: String?,
+    paneStates: Map<String, PaneConnectionState>,
+    coordinator: WorkspaceSessionCoordinator,
+    canClosePane: Boolean,
+    fontSizeSp: Float = 13f,
+    darkTheme: Boolean = true,
+    onFocusPane: (String) -> Unit,
+    onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
+    onConnectClick: (String) -> Unit,
+    onDisconnectClick: (String) -> Unit,
+    onClosePaneClick: (String) -> Unit,
+    onViewLogsClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    when (node) {
+        is PaneNode.Terminal -> {
+            val isFocused = node.paneId == focusedPaneId
+            val state = paneStates[node.paneId] ?: PaneConnectionState.Disconnected
+            TerminalPaneCard(
+                pane = node,
+                isFocused = isFocused,
+                connectionState = state,
+                coordinator = coordinator,
+                canClose = canClosePane,
+                fontSizeSp = fontSizeSp,
+                darkTheme = darkTheme,
+                onFocus = { onFocusPane(node.paneId) },
+                onConnectClick = { onConnectClick(node.paneId) },
+                onDisconnectClick = { onDisconnectClick(node.paneId) },
+                onCloseClick = { onClosePaneClick(node.paneId) },
+                onViewLogsClick = onViewLogsClick,
+                modifier = modifier,
+            )
+        }
+
+        is PaneNode.Split -> {
+            SplitPaneContainer(
+                split = node,
+                focusedPaneId = focusedPaneId,
+                paneStates = paneStates,
+                coordinator = coordinator,
+                canClosePane = canClosePane,
+                fontSizeSp = fontSizeSp,
+                darkTheme = darkTheme,
+                onFocusPane = onFocusPane,
+                onResizeSplit = onResizeSplit,
+                onConnectClick = onConnectClick,
+                onDisconnectClick = onDisconnectClick,
+                onClosePaneClick = onClosePaneClick,
+                onViewLogsClick = onViewLogsClick,
+                modifier = modifier,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SplitPaneContainer(
+    split: PaneNode.Split,
+    focusedPaneId: String?,
+    paneStates: Map<String, PaneConnectionState>,
+    coordinator: WorkspaceSessionCoordinator,
+    canClosePane: Boolean,
+    fontSizeSp: Float = 13f,
+    darkTheme: Boolean = true,
+    onFocusPane: (String) -> Unit,
+    onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
+    onConnectClick: (String) -> Unit,
+    onDisconnectClick: (String) -> Unit,
+    onClosePaneClick: (String) -> Unit,
+    onViewLogsClick: () -> Unit = {},
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalDensity.current
+    var liveRatio by remember(split.splitId, split.ratio) { mutableFloatStateOf(split.safeRatio) }
+
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        val totalSizePx = with(density) {
+            if (split.direction == SplitDirection.HORIZONTAL) maxWidth.toPx() else maxHeight.toPx()
+        }.coerceAtLeast(1f)
+
+        if (split.direction == SplitDirection.HORIZONTAL) {
+            Row(modifier = Modifier.fillMaxSize()) {
+                PaneTreeView(
+                    node = split.first,
+                    focusedPaneId = focusedPaneId,
+                    paneStates = paneStates,
+                    coordinator = coordinator,
+                    canClosePane = canClosePane,
+                    fontSizeSp = fontSizeSp,
+                    darkTheme = darkTheme,
+                    onFocusPane = onFocusPane,
+                    onResizeSplit = onResizeSplit,
+                    onConnectClick = onConnectClick,
+                    onDisconnectClick = onDisconnectClick,
+                    onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
+                    modifier = Modifier
+                        .weight(liveRatio)
+                        .fillMaxHeight(),
+                )
+                Box(
+                    modifier = Modifier
+                        .width(6.dp)
+                        .fillMaxHeight()
+                        .background(MaterialTheme.colorScheme.outline)
+                        .pointerInput(split.splitId, totalSizePx) {
+                            detectDragGestures(
+                                onDragEnd = { onResizeSplit(split.splitId, liveRatio) },
+                                onDragCancel = { onResizeSplit(split.splitId, liveRatio) },
+                            ) { change, dragAmount ->
+                                change.consume()
+                                liveRatio = (liveRatio + dragAmount.x / totalSizePx)
+                                    .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                            }
+                        },
+                )
+                PaneTreeView(
+                    node = split.second,
+                    focusedPaneId = focusedPaneId,
+                    paneStates = paneStates,
+                    coordinator = coordinator,
+                    canClosePane = canClosePane,
+                    fontSizeSp = fontSizeSp,
+                    darkTheme = darkTheme,
+                    onFocusPane = onFocusPane,
+                    onResizeSplit = onResizeSplit,
+                    onConnectClick = onConnectClick,
+                    onDisconnectClick = onDisconnectClick,
+                    onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
+                    modifier = Modifier
+                        .weight(1f - liveRatio)
+                        .fillMaxHeight(),
+                )
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxSize()) {
+                PaneTreeView(
+                    node = split.first,
+                    focusedPaneId = focusedPaneId,
+                    paneStates = paneStates,
+                    coordinator = coordinator,
+                    canClosePane = canClosePane,
+                    fontSizeSp = fontSizeSp,
+                    darkTheme = darkTheme,
+                    onFocusPane = onFocusPane,
+                    onResizeSplit = onResizeSplit,
+                    onConnectClick = onConnectClick,
+                    onDisconnectClick = onDisconnectClick,
+                    onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
+                    modifier = Modifier
+                        .weight(liveRatio)
+                        .fillMaxWidth(),
+                )
+                Box(
+                    modifier = Modifier
+                        .height(6.dp)
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.outline)
+                        .pointerInput(split.splitId, totalSizePx) {
+                            detectDragGestures(
+                                onDragEnd = { onResizeSplit(split.splitId, liveRatio) },
+                                onDragCancel = { onResizeSplit(split.splitId, liveRatio) },
+                            ) { change, dragAmount ->
+                                change.consume()
+                                liveRatio = (liveRatio + dragAmount.y / totalSizePx)
+                                    .coerceIn(PaneNode.MIN_SPLIT_RATIO, PaneNode.MAX_SPLIT_RATIO)
+                            }
+                        },
+                )
+                PaneTreeView(
+                    node = split.second,
+                    focusedPaneId = focusedPaneId,
+                    paneStates = paneStates,
+                    coordinator = coordinator,
+                    canClosePane = canClosePane,
+                    fontSizeSp = fontSizeSp,
+                    darkTheme = darkTheme,
+                    onFocusPane = onFocusPane,
+                    onResizeSplit = onResizeSplit,
+                    onConnectClick = onConnectClick,
+                    onDisconnectClick = onDisconnectClick,
+                    onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
+                    modifier = Modifier
+                        .weight(1f - liveRatio)
+                        .fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TerminalPaneCard(
+    pane: PaneNode.Terminal,
+    isFocused: Boolean,
+    connectionState: PaneConnectionState,
+    coordinator: WorkspaceSessionCoordinator,
+    canClose: Boolean,
+    fontSizeSp: Float,
+    darkTheme: Boolean,
+    onFocus: () -> Unit,
+    onConnectClick: () -> Unit,
+    onDisconnectClick: () -> Unit,
+    onCloseClick: () -> Unit,
+    onViewLogsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (isFocused) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+        label = "paneBorder",
+    )
+    val adapter = remember(pane.paneId) { coordinator.getOrCreateTerminal(pane.paneId) }
+    val stableOnFocus = remember(pane.paneId, onFocus) { { onFocus() } }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .border(width = if (isFocused) 1.5.dp else 1.dp, color = borderColor)
+            .clickable(onClick = onFocus),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(MaterialTheme.colorScheme.surface)
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.weight(1f),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(statusColor(connectionState)),
+                )
+                Icon(
+                    imageVector = Icons.Rounded.Terminal,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(14.dp),
+                )
+                Text(
+                    text = pane.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (connectionState is PaneConnectionState.Connected) {
+                    Icon(
+                        imageVector = Icons.Rounded.LinkOff,
+                        contentDescription = "Disconnect",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onDisconnectClick),
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Link,
+                        contentDescription = "Connect",
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onConnectClick),
+                    )
+                }
+                if (canClose) {
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Close pane",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clickable(onClick = onCloseClick),
+                    )
+                }
+            }
+        }
+
+        Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+            WorkspaceTerminalView(
+                adapter = adapter,
+                modifier = Modifier.fillMaxSize(),
+                fontSizeSp = fontSizeSp,
+                darkTheme = darkTheme,
+                onTerminalTap = stableOnFocus,
+            )
+
+            if (connectionState !is PaneConnectionState.Connected) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+                        .padding(16.dp),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 20.dp, vertical = 18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            when (connectionState) {
+                                is PaneConnectionState.Connecting -> {
+                                    CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
+                                    Text(
+                                        text = "Connecting to ${pane.title}...",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                }
+
+                                is PaneConnectionState.Failed -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.ErrorOutline,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.error,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                    Text(
+                                        text = connectionState.message,
+                                        color = MaterialTheme.colorScheme.error,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        textAlign = TextAlign.Center,
+                                    )
+                                    Button(onClick = onConnectClick) {
+                                        Text("Retry / Select Server")
+                                    }
+                                    OutlinedButton(onClick = onViewLogsClick) {
+                                        Text("View Connection Log")
+                                    }
+                                }
+
+                                is PaneConnectionState.Disconnected -> {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Terminal,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(28.dp),
+                                    )
+                                    Text(
+                                        text = "Ready to connect",
+                                        style = MaterialTheme.typography.titleMedium,
+                                    )
+                                    Spacer(modifier = Modifier.height(2.dp))
+                                    Button(onClick = onConnectClick) {
+                                        Text("Connect Server")
+                                    }
+                                }
+
+                                is PaneConnectionState.Connected -> Unit
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun statusColor(state: PaneConnectionState): Color = when (state) {
+    is PaneConnectionState.Connected -> MaterialTheme.colorScheme.secondary
+    is PaneConnectionState.Connecting -> MaterialTheme.colorScheme.primary
+    is PaneConnectionState.Failed -> MaterialTheme.colorScheme.error
+    is PaneConnectionState.Disconnected -> MaterialTheme.colorScheme.onSurfaceVariant
+}

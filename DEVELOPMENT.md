@@ -25,9 +25,9 @@
    ```bash
    # Extended edition (includes Cloudflared)
    ANDROID_SERIAL=192.168.1.20:34879 ./gradlew installExtendedDebug
-   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.extended/com.baguse.sshworkspace.MainActivity
+   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.extended/id.my.baguse.termdock.MainActivity
 
    # Standard edition
    ANDROID_SERIAL=192.168.1.20:34879 ./gradlew installStandardDebug
-   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.standard/com.baguse.sshworkspace.MainActivity
+   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.standard/id.my.baguse.termdock.MainActivity
    ```

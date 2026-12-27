@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "com.baguse.sshworkspace.feature.sftp"
+    namespace = "id.my.baguse.termdock.feature.sftp"
     compileSdk = 37
 
     defaultConfig {

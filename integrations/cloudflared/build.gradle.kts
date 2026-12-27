@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace = "com.baguse.sshworkspace.integrations.cloudflared"
+    namespace = "id.my.baguse.termdock.integrations.cloudflared"
     compileSdk = 37
 
     defaultConfig {
