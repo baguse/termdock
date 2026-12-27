@@ -76,11 +76,13 @@ class CloudflaredTransportProvider(
 
             val seenUrls = mutableSetOf<String>()
             val stderrJob = scope.launch {
-                process.errorStream.bufferedReader().useLines { lines ->
-                    for (line in lines) {
-                        val authUrl = CloudflaredStderrParser.extractAuthUrl(line)
-                        if (authUrl != null && seenUrls.add(authUrl)) {
-                            authHandler.openAuthUrl(authUrl)
+                runCatching {
+                    process.errorStream.bufferedReader().useLines { lines ->
+                        for (line in lines) {
+                            val authUrl = CloudflaredStderrParser.extractAuthUrl(line)
+                            if (authUrl != null && seenUrls.add(authUrl)) {
+                                authHandler.openAuthUrl(authUrl)
+                            }
                         }
                     }
                 }
