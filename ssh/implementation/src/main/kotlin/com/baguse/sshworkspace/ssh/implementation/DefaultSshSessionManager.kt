@@ -1,6 +1,7 @@
 package com.baguse.sshworkspace.ssh.implementation
 
 import com.baguse.sshworkspace.core.common.AppDispatchers
+import com.baguse.sshworkspace.core.common.ConnectionLogBuffer
 import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
 import com.baguse.sshworkspace.domain.connection.AuthenticationConfig
@@ -80,6 +81,7 @@ class DefaultSshSessionManager(
                     ),
                 )
 
+            ConnectionLogBuffer.log("SSH", "Connecting ${profile.username}@${profile.hostname}:${profile.port} via ${provider.id}")
             val transport = provider.connect(transportConfig)
             val client = SSHClient(DefaultConfig())
             client.socketFactory = SshTransportSocketFactory(transport)
@@ -94,17 +96,23 @@ class DefaultSshSessionManager(
             client.connection.keepAlive.keepAliveInterval = profile.keepAliveIntervalSeconds
 
             try {
+                ConnectionLogBuffer.log("SSH", "Starting SSH handshake...")
                 client.connect(profile.hostname, profile.port)
+                ConnectionLogBuffer.log("SSH", "Handshake complete, authenticating (${profile.authentication::class.simpleName})...")
                 authenticate(client, profile)
+                ConnectionLogBuffer.log("SSH", "Authenticated and connected")
             } catch (e: SshException) {
+                ConnectionLogBuffer.log("SSH", "Failed: ${e.message}")
                 runCatching { client.close() }
                 runCatching { transport.close() }
                 throw e
             } catch (e: UserAuthException) {
+                ConnectionLogBuffer.log("SSH", "Auth failed: ${e.message}")
                 runCatching { client.close() }
                 runCatching { transport.close() }
                 throw SshException(SshError.AuthenticationFailed(e.message), cause = e)
             } catch (e: Exception) {
+                ConnectionLogBuffer.log("SSH", "Error: ${e.message}")
                 runCatching { client.close() }
                 runCatching { transport.close() }
                 val rootSsh = e.findSshException()

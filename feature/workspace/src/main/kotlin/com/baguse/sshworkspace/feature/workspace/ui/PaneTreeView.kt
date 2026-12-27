@@ -55,6 +55,7 @@ fun PaneTreeView(
     onConnectClick: (String) -> Unit,
     onDisconnectClick: (String) -> Unit,
     onClosePaneClick: (String) -> Unit,
+    onViewLogsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     when (node) {
@@ -73,6 +74,7 @@ fun PaneTreeView(
                 onConnectClick = { onConnectClick(node.paneId) },
                 onDisconnectClick = { onDisconnectClick(node.paneId) },
                 onCloseClick = { onClosePaneClick(node.paneId) },
+                onViewLogsClick = onViewLogsClick,
                 modifier = modifier,
             )
         }
@@ -91,6 +93,7 @@ fun PaneTreeView(
                 onConnectClick = onConnectClick,
                 onDisconnectClick = onDisconnectClick,
                 onClosePaneClick = onClosePaneClick,
+                onViewLogsClick = onViewLogsClick,
                 modifier = modifier,
             )
         }
@@ -111,6 +114,7 @@ private fun SplitPaneContainer(
     onConnectClick: (String) -> Unit,
     onDisconnectClick: (String) -> Unit,
     onClosePaneClick: (String) -> Unit,
+    onViewLogsClick: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val density = LocalDensity.current
@@ -136,6 +140,7 @@ private fun SplitPaneContainer(
                     onConnectClick = onConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
                         .weight(liveRatio)
                         .fillMaxHeight(),
@@ -169,6 +174,7 @@ private fun SplitPaneContainer(
                     onConnectClick = onConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
                         .weight(1f - liveRatio)
                         .fillMaxHeight(),
@@ -189,6 +195,7 @@ private fun SplitPaneContainer(
                     onConnectClick = onConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
                         .weight(liveRatio)
                         .fillMaxWidth(),
@@ -222,6 +229,7 @@ private fun SplitPaneContainer(
                     onConnectClick = onConnectClick,
                     onDisconnectClick = onDisconnectClick,
                     onClosePaneClick = onClosePaneClick,
+                    onViewLogsClick = onViewLogsClick,
                     modifier = Modifier
                         .weight(1f - liveRatio)
                         .fillMaxWidth(),
@@ -244,6 +252,7 @@ private fun TerminalPaneCard(
     onConnectClick: () -> Unit,
     onDisconnectClick: () -> Unit,
     onCloseClick: () -> Unit,
+    onViewLogsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val borderColor = if (isFocused) {
@@ -350,6 +359,12 @@ private fun TerminalPaneCard(
                             )
                             Button(onClick = onConnectClick) {
                                 Text("Retry / Select Server")
+                            }
+                            OutlinedButton(
+                                onClick = onViewLogsClick,
+                                modifier = Modifier.padding(top = 6.dp),
+                            ) {
+                                Text("View Connection Log")
                             }
                         }
 

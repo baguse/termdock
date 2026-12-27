@@ -41,10 +41,13 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import com.baguse.sshworkspace.core.common.ConnectionLogEntry
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
 import com.baguse.sshworkspace.domain.connection.TransportConfig
@@ -175,6 +178,14 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showLogsDialog) {
+        ConnectionLogDialog(
+            logs = state.connectionLogs,
+            onClear = viewModel::clearConnectionLogs,
+            onDismiss = viewModel::dismissLogsDialog,
+        )
+    }
+
     state.tabOptionsTarget?.let { tab ->
         TabOptionsDialog(
             tab = tab,
@@ -195,6 +206,7 @@ fun WorkspaceScreen(
             onOpenTunnels = { viewModel.dismissCommandPalette(); viewModel.openTunnelsDialog() },
             onOpenFiles = { viewModel.dismissCommandPalette(); onOpenFiles() },
             onSearchTerminal = viewModel::openTerminalSearch,
+            onOpenLogs = viewModel::openLogsDialog,
             onToggleBroadcast = viewModel::requestBroadcastEnable,
             onRunSnippet = { viewModel.runSnippet(it) },
             onSaveSnippet = viewModel::saveSnippet,
@@ -267,6 +279,7 @@ fun WorkspaceScreen(
                     onOpenTunnels = viewModel::openTunnelsDialog,
                     onOpenHome = onOpenHome,
                     onOpenFiles = onOpenFiles,
+                    onOpenLogs = viewModel::openLogsDialog,
                     onOpenPalette = viewModel::openCommandPalette,
                 )
 
@@ -312,6 +325,7 @@ fun WorkspaceScreen(
                         onConnectClick = viewModel::openServerPicker,
                         onDisconnectClick = viewModel::disconnectPane,
                         onClosePaneClick = viewModel::closePane,
+                        onViewLogsClick = viewModel::openLogsDialog,
                     )
                 }
 
@@ -343,6 +357,7 @@ private fun WorkspaceTabBar(
     onOpenTunnels: () -> Unit,
     onOpenHome: () -> Unit,
     onOpenFiles: () -> Unit,
+    onOpenLogs: () -> Unit,
     onOpenPalette: () -> Unit,
 ) {
     Row(
@@ -457,6 +472,17 @@ private fun WorkspaceTabBar(
             ) {
                 Text(
                     text = "Files",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            }
+            Surface(
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                shape = MaterialTheme.shapes.small,
+                modifier = Modifier.clickable(onClick = onOpenLogs),
+            ) {
+                Text(
+                    text = "Logs",
                     style = MaterialTheme.typography.labelMedium,
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
                 )
@@ -1023,6 +1049,7 @@ private fun CommandPaletteDialog(
     onOpenTunnels: () -> Unit,
     onOpenFiles: () -> Unit,
     onSearchTerminal: () -> Unit,
+    onOpenLogs: () -> Unit,
     onToggleBroadcast: () -> Unit,
     onRunSnippet: (CommandSnippet) -> Unit,
     onSaveSnippet: (name: String, command: String, requiresConfirmation: Boolean) -> Unit,
@@ -1040,6 +1067,7 @@ private fun CommandPaletteDialog(
         "Open Port Forwarding Tunnels" to onOpenTunnels,
         "Open SFTP File Manager" to onOpenFiles,
         "Search Terminal (Ctrl+Shift+F)" to onSearchTerminal,
+        "Connection Logs" to onOpenLogs,
         (if (broadcastEnabled) "Disable Broadcast Input" else "Enable Broadcast Input") to onToggleBroadcast,
     ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) }
 
@@ -1311,6 +1339,54 @@ private fun TerminalSearchDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun ConnectionLogDialog(
+    logs: List<ConnectionLogEntry>,
+    onClear: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val clipboard = LocalClipboardManager.current
+    val formatted = remember(logs) {
+        logs.joinToString("\n") { "[${it.timestamp}] ${it.tag}: ${it.message}" }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Connection Log (${logs.size})") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                if (logs.isEmpty()) {
+                    Text(
+                        text = "No connection logs yet.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                } else {
+                    logs.forEach { entry ->
+                        Text(
+                            text = "[${entry.timestamp}] ${entry.tag}: ${entry.message}",
+                            style = MaterialTheme.typography.labelMedium,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(
+                    onClick = { clipboard.setText(AnnotatedString(formatted)) },
+                    enabled = logs.isNotEmpty(),
+                ) { Text("Copy") }
+                TextButton(onClick = onClear, enabled = logs.isNotEmpty()) { Text("Clear") }
+                Button(onClick = onDismiss) { Text("Close") }
+            }
         },
     )
 }

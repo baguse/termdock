@@ -3,6 +3,7 @@ package com.baguse.sshworkspace.integrations.cloudflared
 import android.content.Context
 import android.util.Log
 import com.baguse.sshworkspace.core.common.AppDispatchers
+import com.baguse.sshworkspace.core.common.ConnectionLogBuffer
 import com.baguse.sshworkspace.core.common.SshError
 import com.baguse.sshworkspace.core.common.SshException
 import com.baguse.sshworkspace.transport.api.SshTransport
@@ -56,6 +57,7 @@ class CloudflaredTransportProvider(
 
         return withContext(dispatchers.io) {
             val cleanHostname = normalizeHostname(config.hostname)
+            ConnectionLogBuffer.log("Cloudflared", "Starting access ssh --hostname $cleanHostname")
             val cloudflaredHome = File(context.filesDir, "cloudflared").apply { mkdirs() }
             val process = try {
                 ProcessBuilder(
@@ -70,6 +72,7 @@ class CloudflaredTransportProvider(
                     redirectErrorStream(false)
                 }.start()
             } catch (e: Exception) {
+                ConnectionLogBuffer.log("Cloudflared", "Failed to start: ${e.message}")
                 throw SshException(
                     SshError.ProxyConnectionFailed(
                         providerId = PROVIDER_ID,
@@ -86,9 +89,13 @@ class CloudflaredTransportProvider(
                         for (line in lines) {
                             val authUrl = CloudflaredStderrParser.extractAuthUrl(line)
                             if (authUrl != null && seenUrls.add(authUrl)) {
+                                ConnectionLogBuffer.log("Cloudflared", "Opening browser auth URL")
                                 authHandler.openAuthUrl(authUrl)
-                            } else if (!line.contains("token=", ignoreCase = true)) {
-                                Log.w("Cloudflared", line)
+                            } else {
+                                ConnectionLogBuffer.log("Cloudflared", line)
+                                if (!line.contains("token=", ignoreCase = true)) {
+                                    Log.w("Cloudflared", line)
+                                }
                             }
                         }
                     }
