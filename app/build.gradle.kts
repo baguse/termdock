@@ -79,6 +79,7 @@ dependencies {
     implementation(project(":feature:workspace"))
     implementation(project(":feature:sftp"))
     implementation(project(":feature:home"))
+    implementation(project(":feature:settings"))
     implementation(project(":transport:api"))
     implementation(project(":transport:direct-tcp"))
     implementation(project(":transport:socks5"))
@@ -91,6 +92,7 @@ dependencies {
     implementation(project(":terminal-engine:renderer"))
 
     implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.biometric)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.viewmodel.compose)
     implementation(libs.androidx.activity.compose)

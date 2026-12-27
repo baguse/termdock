@@ -4,27 +4,40 @@ import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.core.content.ContextCompat
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.baguse.sshworkspace.core.designsystem.SshWorkspaceTheme
 import com.baguse.sshworkspace.feature.home.HomeViewModel
 import com.baguse.sshworkspace.feature.home.ui.HomeScreen
+import com.baguse.sshworkspace.feature.settings.AppPreferences
+import com.baguse.sshworkspace.feature.settings.SettingsViewModel
+import com.baguse.sshworkspace.feature.settings.TerminalPreferencesRepository
+import com.baguse.sshworkspace.feature.settings.ui.SettingsScreen
 import com.baguse.sshworkspace.feature.sftp.SftpViewModel
 import com.baguse.sshworkspace.feature.sftp.ui.SftpScreen
 import com.baguse.sshworkspace.feature.workspace.WorkspaceViewModel
@@ -38,13 +51,16 @@ private enum class AppDestination {
     HOME,
     WORKSPACE,
     FILES,
+    SETTINGS,
 }
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
     private val hostTrustBridge: HostTrustBridge by inject()
+    private val preferencesRepository: TerminalPreferencesRepository by inject()
     private val homeViewModel: HomeViewModel by viewModel()
     private val workspaceViewModel: WorkspaceViewModel by viewModel()
     private val sftpViewModel: SftpViewModel by viewModel()
+    private val settingsViewModel: SettingsViewModel by viewModel()
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -60,7 +76,40 @@ class MainActivity : ComponentActivity() {
         }
         enableEdgeToEdge()
         setContent {
-            SshWorkspaceTheme(darkTheme = true) {
+            val prefs by preferencesRepository.preferences.collectAsState(initial = AppPreferences())
+            var unlocked by remember { mutableStateOf(false) }
+
+            LaunchedEffect(prefs.biometricLockEnabled) {
+                if (!prefs.biometricLockEnabled) {
+                    unlocked = true
+                } else if (!unlocked) {
+                    promptBiometricUnlock { unlocked = true }
+                }
+            }
+
+            SshWorkspaceTheme(darkTheme = prefs.darkTheme) {
+                if (prefs.biometricLockEnabled && !unlocked) {
+                    Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(innerPadding)
+                                .padding(24.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text("SSH Workspace Locked", style = MaterialTheme.typography.titleLarge)
+                            Button(
+                                onClick = { promptBiometricUnlock { unlocked = true } },
+                                modifier = Modifier.padding(top = 12.dp),
+                            ) {
+                                Text("Unlock")
+                            }
+                        }
+                    }
+                    return@SshWorkspaceTheme
+                }
+
                 var hostPrompt by remember { mutableStateOf<UnknownHostPromptState?>(null) }
                 var destination by remember { mutableStateOf(AppDestination.WORKSPACE) }
 
@@ -115,11 +164,17 @@ class MainActivity : ComponentActivity() {
                             workspaceViewModel.connectInFocusedPane(profile)
                         },
                         onOpenFiles = { destination = AppDestination.FILES },
+                        onOpenSettings = { destination = AppDestination.SETTINGS },
                     )
 
                     AppDestination.FILES -> SftpScreen(
                         viewModel = sftpViewModel,
                         onBackToWorkspace = { destination = AppDestination.WORKSPACE },
+                    )
+
+                    AppDestination.SETTINGS -> SettingsScreen(
+                        viewModel = settingsViewModel,
+                        onBack = { destination = AppDestination.HOME },
                     )
 
                     AppDestination.WORKSPACE -> WorkspaceScreen(
@@ -131,5 +186,26 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun promptBiometricUnlock(onSuccess: () -> Unit) {
+        val executor = ContextCompat.getMainExecutor(this)
+        val prompt = BiometricPrompt(
+            this,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    onSuccess()
+                }
+            },
+        )
+        val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        val promptInfo = BiometricPrompt.PromptInfo.Builder()
+            .setTitle("Unlock SSH Workspace")
+            .setSubtitle("Authenticate to access saved servers and SSH keys")
+            .setAllowedAuthenticators(authenticators)
+            .build()
+        prompt.authenticate(promptInfo)
     }
 }

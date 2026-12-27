@@ -14,6 +14,7 @@ navigationCompose = "2.9.0"
 koin = "4.1.0"
 room = "2.8.1"
 datastore = "1.1.7"
+biometric = "1.1.0"
 
 sshj = "0.50.0"
 bouncycastle = "1.80"
@@ -54,6 +55,7 @@ room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
 
 datastore-preferences = { group = "androidx.datastore", name = "datastore-preferences", version.ref = "datastore" }
+androidx-biometric = { group = "androidx.biometric", name = "biometric", version.ref = "biometric" }
 
 sshj = { group = "com.hierynomus", name = "sshj", version.ref = "sshj" }
 bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "bouncycastle" }

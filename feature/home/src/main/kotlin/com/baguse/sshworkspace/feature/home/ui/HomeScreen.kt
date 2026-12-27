@@ -42,6 +42,7 @@ fun HomeScreen(
     onOpenWorkspace: (workspaceId: String) -> Unit,
     onConnectServer: (SshConnectionProfile) -> Unit,
     onOpenFiles: () -> Unit,
+    onOpenSettings: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
     var showNewWorkspace by remember { mutableStateOf(false) }
@@ -104,6 +105,7 @@ fun HomeScreen(
                         HomeChip("Workspace") { onOpenWorkspace(ws.id) }
                     }
                     HomeChip("Files", onOpenFiles)
+                    HomeChip("Settings", onOpenSettings)
                 }
             }
 
