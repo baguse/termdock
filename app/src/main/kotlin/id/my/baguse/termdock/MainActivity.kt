@@ -1,7 +1,9 @@
 package id.my.baguse.termdock
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.compose.setContent
@@ -83,6 +85,7 @@ class MainActivity : FragmentActivity() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         enableEdgeToEdge()
+        val sharedUploadUri = extractSharedUri(intent)
         setContent {
             val prefs by preferencesRepository.preferences.collectAsState(initial = AppPreferences())
             var unlocked by remember { mutableStateOf(false) }
@@ -119,7 +122,15 @@ class MainActivity : FragmentActivity() {
                 }
 
                 var hostPrompt by remember { mutableStateOf<UnknownHostPromptState?>(null) }
-                var destination by remember { mutableStateOf(AppDestination.WORKSPACE) }
+                var destination by remember {
+                    mutableStateOf(if (sharedUploadUri != null) AppDestination.FILES else AppDestination.WORKSPACE)
+                }
+
+                LaunchedEffect(sharedUploadUri) {
+                    if (sharedUploadUri != null) {
+                        sftpViewModel.enqueueUploadUri(sharedUploadUri, contentResolver)
+                    }
+                }
 
                 DisposableEffect(Unit) {
                     hostTrustBridge.activeHandler.value = { host, port, algo, fp ->
@@ -233,5 +244,15 @@ class MainActivity : FragmentActivity() {
             .setAllowedAuthenticators(authenticators)
             .build()
         prompt.authenticate(promptInfo)
+    }
+
+    private fun extractSharedUri(intent: Intent?): Uri? {
+        if (intent?.action != Intent.ACTION_SEND) return null
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
+        } else {
+            @Suppress("DEPRECATION")
+            intent.getParcelableExtra(Intent.EXTRA_STREAM)
+        }
     }
 }

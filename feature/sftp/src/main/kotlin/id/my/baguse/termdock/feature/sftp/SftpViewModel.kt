@@ -1,6 +1,9 @@
 package id.my.baguse.termdock.feature.sftp
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
+import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.baguse.termdock.core.common.AppDispatchers
@@ -244,6 +247,39 @@ class SftpViewModel(
         )
         _uiState.update { it.copy(transfers = listOf(item) + it.transfers) }
         executeTransfer(item)
+    }
+
+    fun enqueueUploadUri(uri: Uri, contentResolver: ContentResolver) {
+        viewModelScope.launch {
+            val localFile = withContext(dispatchers.io) {
+                val rawName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                    ?.use { cursor ->
+                        if (cursor.moveToFirst()) cursor.getString(0) else null
+                    }
+                    ?: uri.lastPathSegment
+                    ?: "shared_file_${System.currentTimeMillis()}"
+                val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                    .ifBlank { "shared_file_${System.currentTimeMillis()}" }
+                val target = File(initialLocalDir, safeName)
+                contentResolver.openInputStream(uri)?.use { input ->
+                    target.outputStream().use { output -> input.copyTo(output) }
+                }
+                target
+            }
+            refreshLocalDirectory(initialLocalDir)
+            if (sftpChannel == null) {
+                _uiState.update { it.copy(errorMessage = "Saved ${localFile.name} to local SFTP folder. Connect an SSH session to upload.") }
+                return@launch
+            }
+            enqueueUpload(
+                LocalFileItem(
+                    file = localFile,
+                    name = localFile.name,
+                    isDirectory = false,
+                    sizeBytes = localFile.length(),
+                ),
+            )
+        }
     }
 
     fun cancelTransfer(transferId: String) {

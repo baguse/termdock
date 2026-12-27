@@ -1,5 +1,7 @@
 package id.my.baguse.termdock.feature.sftp.ui
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -32,6 +34,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.my.baguse.termdock.feature.sftp.LocalFileItem
@@ -48,6 +51,14 @@ fun SftpScreen(
     onBackToWorkspace: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
+    val context = LocalContext.current
+    val uploadPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            viewModel.enqueueUploadUri(uri, context.contentResolver)
+        }
+    }
     var showMkdirDialog by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var chmodTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
@@ -117,6 +128,7 @@ fun SftpScreen(
                 Text("SFTP Dual-Pane", style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (state.activeSessionId != null) {
+                        SmallActionChip("Upload") { uploadPicker.launch(arrayOf("*/*")) }
                         SmallActionChip("Mkdir") { showMkdirDialog = true }
                         SmallActionChip("Refresh", viewModel::refreshRemote)
                     }
