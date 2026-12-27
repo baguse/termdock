@@ -1,5 +1,6 @@
 package id.my.baguse.termdock.feature.settings.ui
 
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -37,16 +38,18 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.feature.settings.GeneratedKeyAlgorithm
@@ -59,7 +62,8 @@ fun SettingsScreen(
     onBack: () -> Unit,
 ) {
     val state by viewModel.uiState.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
     val context = LocalContext.current
     var keyName by remember { mutableStateOf("") }
     var selectedAlgo by remember { mutableStateOf(GeneratedKeyAlgorithm.ED25519) }
@@ -465,7 +469,11 @@ fun SettingsScreen(
                                 Text("Public Key (add to ~/.ssh/authorized_keys)", style = MaterialTheme.typography.labelMedium)
                                 Text(pubKey, style = MaterialTheme.typography.labelMedium)
                                 OutlinedButton(
-                                    onClick = { clipboard.setText(AnnotatedString(pubKey)) },
+                                    onClick = {
+                                        clipboardScope.launch {
+                                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("SSH Public Key", pubKey)))
+                                        }
+                                    },
                                     modifier = Modifier.fillMaxWidth(),
                                 ) {
                                     Text("Copy Public Key")
@@ -530,7 +538,9 @@ fun SettingsScreen(
                                 OutlinedButton(
                                     onClick = {
                                         viewModel.copyAndShowPublicKey(key) { pub ->
-                                            clipboard.setText(AnnotatedString(pub))
+                                            clipboardScope.launch {
+                                                clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("SSH Public Key", pub)))
+                                            }
                                         }
                                     },
                                 ) {

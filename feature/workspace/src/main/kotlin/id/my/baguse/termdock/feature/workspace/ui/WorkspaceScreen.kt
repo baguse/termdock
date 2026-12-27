@@ -1,5 +1,6 @@
 package id.my.baguse.termdock.feature.workspace.ui
 
+import android.content.ClipData
 import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +52,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,13 +65,14 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import id.my.baguse.termdock.core.common.ConnectionLogBuffer
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
@@ -266,7 +269,8 @@ fun WorkspaceScreen(
         )
     }
 
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
 
     Scaffold(
         modifier = Modifier
@@ -304,7 +308,10 @@ fun WorkspaceScreen(
                             true
                         }
                         event.isShiftPressed && event.key == Key.V -> {
-                            clipboard.getText()?.text?.let { viewModel.pasteText(it) }
+                            clipboardScope.launch {
+                                val text = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
+                                if (text != null) viewModel.pasteText(text)
+                            }
                             true
                         }
                         !event.isShiftPressed && (event.key == Key.Equals || event.key == Key.Plus) -> {
@@ -431,7 +438,12 @@ fun WorkspaceScreen(
                     onCtrlC = { viewModel.sendCtrlChar('c') },
                     onText = viewModel::sendAccessoryText,
                     onCopyOutput = viewModel::openCopyOutputDialog,
-                    onPaste = { clipboard.getText()?.text?.let { viewModel.pasteText(it) } },
+                    onPaste = {
+                        clipboardScope.launch {
+                            val text = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
+                            if (text != null) viewModel.pasteText(text)
+                        }
+                    },
                     onRunSnippet = { viewModel.runSnippet(it) },
                     onInsertSnippet = viewModel::insertSnippet,
                 )
@@ -1842,7 +1854,8 @@ private fun ConnectionLogDialog(
     onDismiss: () -> Unit,
 ) {
     val logs by ConnectionLogBuffer.logs.collectAsState()
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
     val context = LocalContext.current
     val formatted = remember(logs) {
         logs.joinToString("\n") { "[${it.timestamp}] ${it.tag}: ${it.message}" }
@@ -1901,7 +1914,11 @@ private fun ConnectionLogDialog(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(
-                    onClick = { clipboard.setText(AnnotatedString(formatted)) },
+                    onClick = {
+                        clipboardScope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Termdock Logs", formatted)))
+                        }
+                    },
                     enabled = logs.isNotEmpty(),
                 ) { Text("Copy") }
                 TextButton(
@@ -1932,7 +1949,8 @@ private fun CopyOutputDialog(
     urls: List<String>,
     onDismiss: () -> Unit,
 ) {
-    val clipboard = LocalClipboardManager.current
+    val clipboard = LocalClipboard.current
+    val clipboardScope = rememberCoroutineScope()
     val uriHandler = LocalUriHandler.current
     val context = LocalContext.current
     var exportStatus by remember { mutableStateOf<String?>(null) }
@@ -2020,7 +2038,11 @@ private fun CopyOutputDialog(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 TextButton(
-                    onClick = { clipboard.setText(AnnotatedString(text)) },
+                    onClick = {
+                        clipboardScope.launch {
+                            clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Termdock Output", text)))
+                        }
+                    },
                     enabled = text.isNotBlank(),
                 ) { Text("Copy All") }
                 TextButton(
