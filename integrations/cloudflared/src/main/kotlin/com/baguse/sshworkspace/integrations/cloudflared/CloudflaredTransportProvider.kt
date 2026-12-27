@@ -55,6 +55,7 @@ class CloudflaredTransportProvider(
         }
 
         return withContext(dispatchers.io) {
+            val cleanHostname = normalizeHostname(config.hostname)
             val cloudflaredHome = File(context.filesDir, "cloudflared").apply { mkdirs() }
             val process = try {
                 ProcessBuilder(
@@ -62,7 +63,7 @@ class CloudflaredTransportProvider(
                     "access",
                     "ssh",
                     "--hostname",
-                    config.hostname,
+                    cleanHostname,
                 ).apply {
                     environment()["HOME"] = cloudflaredHome.absolutePath
                     environment()["TMPDIR"] = context.cacheDir.absolutePath
@@ -105,6 +106,16 @@ class CloudflaredTransportProvider(
     companion object {
         const val PROVIDER_ID = "cloudflared"
         private const val BINARY_NAME = "libcloudflared.so"
+
+        internal fun normalizeHostname(raw: String): String = raw
+            .trim()
+            .removePrefix("https://")
+            .removePrefix("http://")
+            .removePrefix("ssh://")
+            .substringAfter('@')
+            .substringBefore('/')
+            .substringBefore(':')
+            .trim()
     }
 }
 

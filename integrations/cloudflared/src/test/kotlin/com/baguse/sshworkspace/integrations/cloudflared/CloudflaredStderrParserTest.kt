@@ -20,4 +20,16 @@ class CloudflaredStderrParserTest {
         assertNull(CloudflaredStderrParser.extractAuthUrl("ERR failed to connect to origin"))
         assertNull(CloudflaredStderrParser.extractAuthUrl("INF Starting cloudflared tunnel"))
     }
+
+    @Test
+    fun normalizesHostnameByStrippingSchemeUserAndPort() {
+        assertEquals(
+            "ssh-mac.baguse.my.id",
+            CloudflaredTransportProvider.normalizeHostname("https://ssh-mac.baguse.my.id/"),
+        )
+        assertEquals(
+            "ssh-mac.baguse.my.id",
+            CloudflaredTransportProvider.normalizeHostname("bagus@ssh-mac.baguse.my.id:22"),
+        )
+    }
 }
