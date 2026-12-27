@@ -112,7 +112,7 @@ class SshConnectionService : Service() {
         val label = if (sessionCount == 1) "1 active SSH session" else "$sessionCount active SSH sessions"
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
-            .setContentTitle("SSH Workspace")
+            .setContentTitle("Termdock")
             .setContentText(label)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
@@ -140,7 +140,7 @@ class SshConnectionService : Service() {
     companion object {
         private const val CHANNEL_ID = "ssh_active_sessions"
         private const val NOTIFICATION_ID = 1001
-        const val ACTION_DISCONNECT_ALL = "com.baguse.sshworkspace.action.DISCONNECT_ALL"
+        const val ACTION_DISCONNECT_ALL = "id.my.baguse.termdock.action.DISCONNECT_ALL"
 
         fun start(context: Context) {
             val intent = Intent(context, SshConnectionService::class.java)

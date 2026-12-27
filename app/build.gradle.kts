@@ -8,7 +8,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.baguse.sshworkspace"
+        applicationId = "id.my.baguse.termdock"
         minSdk = 29
         targetSdk = 37
         versionCode = 1

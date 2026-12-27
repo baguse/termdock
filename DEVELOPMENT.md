@@ -24,11 +24,11 @@
    ```bash
    # Extended edition (includes Cloudflared)
    ./gradlew installExtendedDebug
-   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n com.baguse.sshworkspace.extended/com.baguse.sshworkspace.MainActivity
+   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.extended/com.baguse.sshworkspace.MainActivity
 
    # Standard edition
    ./gradlew installStandardDebug
-   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n com.baguse.sshworkspace.standard/com.baguse.sshworkspace.MainActivity
+   ~/Library/Android/sdk/platform-tools/adb -s 192.168.1.20:34879 shell am start -n id.my.baguse.termdock.standard/com.baguse.sshworkspace.MainActivity
    ```
    *(If an emulator is also attached, pass `ANDROID_SERIAL=192.168.1.20:34879` before `./gradlew installExtendedDebug` or install the built APK directly with `adb -s 192.168.1.20:34879 install -r app/build/outputs/apk/extended/debug/app-extended-debug.apk`.)*
 

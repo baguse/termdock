@@ -102,7 +102,7 @@ class MainActivity : FragmentActivity() {
                             verticalArrangement = Arrangement.Center,
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
-                            Text("SSH Workspace Locked", style = MaterialTheme.typography.titleLarge)
+                            Text("Termdock Locked", style = MaterialTheme.typography.titleLarge)
                             Button(
                                 onClick = { promptBiometricUnlock { unlocked = true } },
                                 modifier = Modifier.padding(top = 12.dp),
@@ -214,7 +214,7 @@ class MainActivity : FragmentActivity() {
         val authenticators = BiometricManager.Authenticators.BIOMETRIC_STRONG or
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         val promptInfo = BiometricPrompt.PromptInfo.Builder()
-            .setTitle("Unlock SSH Workspace")
+            .setTitle("Unlock Termdock")
             .setSubtitle("Authenticate to access saved servers and SSH keys")
             .setAllowedAuthenticators(authenticators)
             .build()

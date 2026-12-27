@@ -154,7 +154,7 @@ fun HomeScreen(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(20.dp),
                     )
-                    Text("SSH Workspace ($edition)", style = MaterialTheme.typography.titleMedium)
+                    Text("Termdock ($edition)", style = MaterialTheme.typography.titleMedium)
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     state.workspaces.firstOrNull()?.let { ws ->
