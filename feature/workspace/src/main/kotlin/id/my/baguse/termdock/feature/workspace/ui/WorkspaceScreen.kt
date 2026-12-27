@@ -93,6 +93,7 @@ fun WorkspaceScreen(
     darkTheme: Boolean = true,
     terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
     terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+    onFontSizeChange: (Float) -> Unit = {},
     onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
 ) {
@@ -305,6 +306,18 @@ fun WorkspaceScreen(
                             clipboard.getText()?.text?.let { viewModel.pasteText(it) }
                             true
                         }
+                        !event.isShiftPressed && (event.key == Key.Equals || event.key == Key.Plus) -> {
+                            onFontSizeChange((fontSizeSp + 1f).coerceIn(10f, 22f))
+                            true
+                        }
+                        !event.isShiftPressed && event.key == Key.Minus -> {
+                            onFontSizeChange((fontSizeSp - 1f).coerceIn(10f, 22f))
+                            true
+                        }
+                        !event.isShiftPressed && event.key == Key.Zero -> {
+                            onFontSizeChange(13f)
+                            true
+                        }
                         event.isShiftPressed && event.key == Key.Tab -> {
                             viewModel.stepTab(-1)
                             true
@@ -353,6 +366,8 @@ fun WorkspaceScreen(
                     onOpenFiles = onOpenFiles,
                     onOpenLogs = viewModel::openLogsDialog,
                     onOpenPalette = viewModel::openCommandPalette,
+                    fontSizeSp = fontSizeSp,
+                    onFontSizeChange = onFontSizeChange,
                 )
 
                 if (state.broadcastEnabled) {
@@ -440,6 +455,8 @@ private fun WorkspaceTabBar(
     onOpenFiles: () -> Unit,
     onOpenLogs: () -> Unit,
     onOpenPalette: () -> Unit,
+    fontSizeSp: Float,
+    onFontSizeChange: (Float) -> Unit,
 ) {
     var showOverflow by remember { mutableStateOf(false) }
 
@@ -580,6 +597,14 @@ private fun WorkspaceTabBar(
                     DropdownMenuItem(
                         text = { Text("Connection Logs") },
                         onClick = { showOverflow = false; onOpenLogs() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Zoom In Font (Ctrl+=)") },
+                        onClick = { showOverflow = false; onFontSizeChange((fontSizeSp + 1f).coerceIn(10f, 22f)) },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Zoom Out Font (Ctrl+-)") },
+                        onClick = { showOverflow = false; onFontSizeChange((fontSizeSp - 1f).coerceIn(10f, 22f)) },
                     )
                     HorizontalDivider()
                     DropdownMenuItem(

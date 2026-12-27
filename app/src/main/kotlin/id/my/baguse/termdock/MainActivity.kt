@@ -203,6 +203,7 @@ class MainActivity : FragmentActivity() {
                                 darkTheme = prefs.darkTheme,
                                 terminalBgColor = Color(termTheme.backgroundArgb),
                                 terminalFgColor = Color(termTheme.foregroundArgb),
+                                onFontSizeChange = settingsViewModel::setFontSizeSp,
                                 onOpenHome = { destination = AppDestination.HOME },
                                 onOpenFiles = { destination = AppDestination.FILES },
                             )
