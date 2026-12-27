@@ -1,5 +1,6 @@
 package id.my.baguse.termdock.feature.workspace.ui
 
+import android.content.Intent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -35,8 +36,10 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -44,10 +47,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
 import id.my.baguse.termdock.domain.workspace.PaneNode
 import id.my.baguse.termdock.domain.workspace.SplitDirection
 import id.my.baguse.termdock.feature.workspace.PaneConnectionState
@@ -388,14 +393,50 @@ private fun TerminalPaneCard(
                         ) {
                             when (connectionState) {
                                 is PaneConnectionState.Connecting -> {
+                                    val context = LocalContext.current
+                                    var slowConnect by remember(pane.paneId) { mutableStateOf(false) }
+                                    LaunchedEffect(connectionState, pane.paneId) {
+                                        slowConnect = false
+                                        delay(3_000)
+                                        slowConnect = true
+                                    }
+                                    val termuxLaunchIntent = remember(context) {
+                                        context.packageManager.getLaunchIntentForPackage("com.termux")
+                                    }
+                                    val looksLikeTermux = remember(pane.title) {
+                                        pane.title.contains("termux", ignoreCase = true) ||
+                                            pane.title.contains("127.0.0.1") ||
+                                            pane.title.contains("localhost") ||
+                                            pane.title.contains(":8022")
+                                    }
                                     CircularProgressIndicator(modifier = Modifier.size(28.dp), strokeWidth = 2.5.dp)
                                     Text(
                                         text = "Connecting to ${pane.title}...",
                                         style = MaterialTheme.typography.bodyMedium,
                                         textAlign = TextAlign.Center,
                                     )
-                                    OutlinedButton(onClick = onCancelConnectClick) {
-                                        Text("Cancel")
+                                    if (slowConnect && looksLikeTermux && termuxLaunchIntent != null) {
+                                        Text(
+                                            text = "Termux may be frozen in the background by Android. Open Termux or enable Termux Wake Lock to resume sshd.",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        if (slowConnect && looksLikeTermux && termuxLaunchIntent != null) {
+                                            Button(
+                                                onClick = {
+                                                    termuxLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    runCatching { context.startActivity(termuxLaunchIntent) }
+                                                },
+                                            ) {
+                                                Text("Open Termux")
+                                            }
+                                        }
+                                        OutlinedButton(onClick = onCancelConnectClick) {
+                                            Text("Cancel")
+                                        }
                                     }
                                 }
 
