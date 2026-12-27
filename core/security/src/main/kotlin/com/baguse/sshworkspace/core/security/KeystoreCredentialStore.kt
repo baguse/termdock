@@ -4,6 +4,8 @@ import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
 import com.baguse.sshworkspace.core.common.AppDispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.security.KeyStore
@@ -22,44 +24,56 @@ class KeystoreCredentialStore(
 ) : CredentialStore {
 
     private val credentialsDir = File(context.noBackupFilesDir, "credentials").apply { mkdirs() }
+    private val ioMutex = Mutex()
 
     override suspend fun saveSecret(id: String, secret: ByteArray) {
-        withContext(dispatchers.io) {
-            val cipher = Cipher.getInstance(TRANSFORMATION)
-            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
-            val iv = cipher.iv
-            val ciphertext = cipher.doFinal(secret)
+        ioMutex.withLock {
+            withContext(dispatchers.io) {
+                val cipher = Cipher.getInstance(TRANSFORMATION)
+                cipher.init(Cipher.ENCRYPT_MODE, getOrCreateMasterKey())
+                val iv = cipher.iv
+                val ciphertext = cipher.doFinal(secret)
 
-            val file = secretFile(id)
-            file.outputStream().use { out ->
-                out.write(iv.size)
-                out.write(iv)
-                out.write(ciphertext)
+                val target = secretFile(id)
+                val temp = File(credentialsDir, "${target.name}.tmp")
+                temp.outputStream().use { out ->
+                    out.write(iv.size)
+                    out.write(iv)
+                    out.write(ciphertext)
+                }
+                if (!temp.renameTo(target)) {
+                    temp.copyTo(target, overwrite = true)
+                    temp.delete()
+                }
             }
         }
     }
 
-    override suspend fun getSecret(id: String): ByteArray? = withContext(dispatchers.io) {
-        val file = secretFile(id)
-        if (!file.exists()) return@withContext null
+    override suspend fun getSecret(id: String): ByteArray? = ioMutex.withLock {
+        withContext(dispatchers.io) {
+            val file = secretFile(id)
+            if (!file.exists()) return@withContext null
 
-        val bytes = file.readBytes()
-        if (bytes.isEmpty()) return@withContext null
+            val bytes = file.readBytes()
+            if (bytes.isEmpty()) return@withContext null
 
-        val ivLen = bytes[0].toInt() and 0xFF
-        if (bytes.size <= 1 + ivLen) return@withContext null
+            val ivLen = bytes[0].toInt() and 0xFF
+            if (bytes.size <= 1 + ivLen) return@withContext null
 
-        val iv = bytes.copyOfRange(1, 1 + ivLen)
-        val ciphertext = bytes.copyOfRange(1 + ivLen, bytes.size)
+            val iv = bytes.copyOfRange(1, 1 + ivLen)
+            val ciphertext = bytes.copyOfRange(1 + ivLen, bytes.size)
 
-        val cipher = Cipher.getInstance(TRANSFORMATION)
-        cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
-        cipher.doFinal(ciphertext)
+            val cipher = Cipher.getInstance(TRANSFORMATION)
+            cipher.init(Cipher.DECRYPT_MODE, getOrCreateMasterKey(), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(ciphertext)
+        }
     }
 
     override suspend fun deleteSecret(id: String) {
-        withContext(dispatchers.io) {
-            secretFile(id).delete()
+        ioMutex.withLock {
+            withContext(dispatchers.io) {
+                secretFile(id).delete()
+            }
         }
     }
 
@@ -68,6 +82,7 @@ class KeystoreCredentialStore(
         return File(credentialsDir, "$safeName.enc")
     }
 
+    @Synchronized
     private fun getOrCreateMasterKey(): SecretKey {
         val keyStore = KeyStore.getInstance(ANDROID_KEYSTORE).apply { load(null) }
         val existing = keyStore.getKey(KEY_ALIAS, null) as? SecretKey
