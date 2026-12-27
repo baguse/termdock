@@ -31,6 +31,10 @@ class TermlibTerminalAdapter(
     private val _resizedDimensions = MutableStateFlow(initialDimensions)
     val resizedDimensions: StateFlow<TerminalDimensions> = _resizedDimensions.asStateFlow()
 
+    private val recentTextLock = Any()
+    private val recentTextBuffer = StringBuilder()
+    private val ansiRegex = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
+
     internal val termlib: TermlibEmulator = TerminalEmulatorFactory.create(
         initialRows = initialDimensions.rows,
         initialCols = initialDimensions.columns,
@@ -54,6 +58,21 @@ class TermlibTerminalAdapter(
     override fun writeOutput(bytes: ByteArray, length: Int) {
         if (length <= 0) return
         termlib.writeInput(bytes, 0, length)
+        val cleanChunk = ansiRegex.replace(String(bytes, 0, length, Charsets.UTF_8), "")
+        synchronized(recentTextLock) {
+            recentTextBuffer.append(cleanChunk)
+            if (recentTextBuffer.length > MAX_SEARCH_BUFFER_CHARS) {
+                recentTextBuffer.delete(0, recentTextBuffer.length - MAX_SEARCH_BUFFER_CHARS)
+            }
+        }
+    }
+
+    fun searchOutput(query: String, caseSensitive: Boolean = false): List<String> {
+        if (query.isEmpty()) return emptyList()
+        val snapshot = synchronized(recentTextLock) { recentTextBuffer.toString() }
+        return snapshot.lineSequence()
+            .filter { it.contains(query, ignoreCase = !caseSensitive) }
+            .toList()
     }
 
     override fun sendText(text: String, modifiers: TerminalModifiers) {
@@ -103,5 +122,6 @@ class TermlibTerminalAdapter(
         const val MOD_SHIFT = 1
         const val MOD_ALT = 2
         const val MOD_CTRL = 4
+        const val MAX_SEARCH_BUFFER_CHARS = 65_536
     }
 }

@@ -134,6 +134,9 @@ class WorkspaceSessionCoordinator(
         ctrlOneShotForPane = if (armed) paneId else null
     }
 
+    fun searchPane(paneId: String, query: String, caseSensitive: Boolean): List<String> =
+        runtimes[paneId]?.adapter?.searchOutput(query, caseSensitive).orEmpty()
+
     fun startLocalForward(
         paneId: String,
         localPort: Int,

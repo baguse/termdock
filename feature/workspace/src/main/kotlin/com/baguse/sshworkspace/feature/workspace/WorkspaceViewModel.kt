@@ -54,6 +54,8 @@ data class WorkspaceUiState(
     val broadcastEnabled: Boolean = false,
     val showBroadcastConfirm: Boolean = false,
     val showCommandPalette: Boolean = false,
+    val showTerminalSearch: Boolean = false,
+    val terminalSearchMatches: List<String> = emptyList(),
     val pendingSnippetConfirm: CommandSnippet? = null,
     val pendingStartupCommand: PendingStartupCommand? = null,
     val tabOptionsTarget: WorkspaceTab? = null,
@@ -83,6 +85,8 @@ class WorkspaceViewModel(
         val broadcastEnabled: Boolean = false,
         val showBroadcastConfirm: Boolean = false,
         val showCommandPalette: Boolean = false,
+        val showTerminalSearch: Boolean = false,
+        val terminalSearchMatches: List<String> = emptyList(),
         val pendingSnippetConfirm: CommandSnippet? = null,
         val pendingStartupCommand: PendingStartupCommand? = null,
         val tabOptionsTargetId: String? = null,
@@ -129,6 +133,8 @@ class WorkspaceViewModel(
             broadcastEnabled = local.broadcastEnabled,
             showBroadcastConfirm = local.showBroadcastConfirm,
             showCommandPalette = local.showCommandPalette,
+            showTerminalSearch = local.showTerminalSearch,
+            terminalSearchMatches = local.terminalSearchMatches,
             pendingSnippetConfirm = local.pendingSnippetConfirm,
             pendingStartupCommand = local.pendingStartupCommand,
             tabOptionsTarget = selectedWorkspace?.tabs?.firstOrNull { it.id == local.tabOptionsTargetId },
@@ -270,6 +276,20 @@ class WorkspaceViewModel(
 
     fun openCommandPalette() = localUi.update { it.copy(showCommandPalette = true) }
     fun dismissCommandPalette() = localUi.update { it.copy(showCommandPalette = false) }
+
+    fun openTerminalSearch() = localUi.update {
+        it.copy(showTerminalSearch = true, showCommandPalette = false, terminalSearchMatches = emptyList())
+    }
+
+    fun dismissTerminalSearch() = localUi.update {
+        it.copy(showTerminalSearch = false, terminalSearchMatches = emptyList())
+    }
+
+    fun searchFocusedTerminal(query: String, caseSensitive: Boolean) {
+        val focused = focusedPaneId() ?: return
+        val matches = coordinator.searchPane(focused, query, caseSensitive)
+        localUi.update { it.copy(terminalSearchMatches = matches) }
+    }
 
     fun requestBroadcastEnable() {
         if (localUi.value.broadcastEnabled) {

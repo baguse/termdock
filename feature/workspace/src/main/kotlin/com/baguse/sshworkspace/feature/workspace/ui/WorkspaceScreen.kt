@@ -167,6 +167,14 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showTerminalSearch) {
+        TerminalSearchDialog(
+            matches = state.terminalSearchMatches,
+            onSearch = viewModel::searchFocusedTerminal,
+            onDismiss = viewModel::dismissTerminalSearch,
+        )
+    }
+
     state.tabOptionsTarget?.let { tab ->
         TabOptionsDialog(
             tab = tab,
@@ -186,6 +194,7 @@ fun WorkspaceScreen(
             onSplitV = { viewModel.dismissCommandPalette(); viewModel.splitFocusedPane(SplitDirection.VERTICAL) },
             onOpenTunnels = { viewModel.dismissCommandPalette(); viewModel.openTunnelsDialog() },
             onOpenFiles = { viewModel.dismissCommandPalette(); onOpenFiles() },
+            onSearchTerminal = viewModel::openTerminalSearch,
             onToggleBroadcast = viewModel::requestBroadcastEnable,
             onRunSnippet = { viewModel.runSnippet(it) },
             onSaveSnippet = viewModel::saveSnippet,
@@ -218,6 +227,10 @@ fun WorkspaceScreen(
                         }
                         event.isShiftPressed && event.key == Key.P -> {
                             viewModel.openCommandPalette()
+                            true
+                        }
+                        event.isShiftPressed && event.key == Key.F -> {
+                            viewModel.openTerminalSearch()
                             true
                         }
                         event.isShiftPressed && event.key == Key.Tab -> {
@@ -1009,6 +1022,7 @@ private fun CommandPaletteDialog(
     onSplitV: () -> Unit,
     onOpenTunnels: () -> Unit,
     onOpenFiles: () -> Unit,
+    onSearchTerminal: () -> Unit,
     onToggleBroadcast: () -> Unit,
     onRunSnippet: (CommandSnippet) -> Unit,
     onSaveSnippet: (name: String, command: String, requiresConfirmation: Boolean) -> Unit,
@@ -1025,6 +1039,7 @@ private fun CommandPaletteDialog(
         "Split Vertically (Ctrl+Shift+E)" to onSplitV,
         "Open Port Forwarding Tunnels" to onOpenTunnels,
         "Open SFTP File Manager" to onOpenFiles,
+        "Search Terminal (Ctrl+Shift+F)" to onSearchTerminal,
         (if (broadcastEnabled) "Disable Broadcast Input" else "Enable Broadcast Input") to onToggleBroadcast,
     ).filter { query.isBlank() || it.first.contains(query, ignoreCase = true) }
 
@@ -1238,6 +1253,63 @@ private fun TabOptionsDialog(
             Button(onClick = { onRename(name) }) { Text("Rename") }
         },
         dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun TerminalSearchDialog(
+    matches: List<String>,
+    onSearch: (query: String, caseSensitive: Boolean) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var query by remember { mutableStateOf("") }
+    var caseSensitive by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Search Terminal Buffer") },
+        text = {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = {
+                        query = it
+                        onSearch(it, caseSensitive)
+                    },
+                    label = { Text("Search query") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                AccessoryChip("Case Sensitive", caseSensitive) {
+                    caseSensitive = !caseSensitive
+                    onSearch(query, caseSensitive)
+                }
+                Text(
+                    text = "${matches.size} matching line(s)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                matches.takeLast(20).forEach { line ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.labelMedium,
+                            modifier = Modifier.padding(8.dp),
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
         },
     )
