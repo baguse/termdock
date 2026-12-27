@@ -239,6 +239,16 @@ internal class SshjSession(
         }
     }
 
+    override suspend fun measureLatencyMs(): Long? = withContext(dispatchers.io) {
+        if (!client.isConnected) return@withContext null
+        runCatching {
+            val startNs = System.nanoTime()
+            client.connection.sendGlobalRequest("keepalive@openssh.com", true, ByteArray(0))
+                .retrieve(5, TimeUnit.SECONDS)
+            ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
+        }.getOrNull()
+    }
+
     override suspend fun disconnect() {
         withContext(dispatchers.io) {
             runCatching { client.disconnect() }

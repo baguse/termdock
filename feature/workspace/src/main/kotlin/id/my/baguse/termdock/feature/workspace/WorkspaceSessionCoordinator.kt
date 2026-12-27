@@ -416,7 +416,19 @@ class WorkspaceSessionCoordinator(
                     shell.resizePty(dims.columns, dims.rows)
                 }
         }
-        runtime.ioJobs = listOf(stdoutJob, stderrJob, stdinJob, resizeJob)
+        val latencyJob = scope.launch(dispatchers.io) {
+            while (true) {
+                delay(10_000L)
+                val rtt = runtime.session?.measureLatencyMs()
+                if (rtt != null) {
+                    _paneMeta.update { map ->
+                        val existing = map[paneId] ?: return@update map
+                        map + (paneId to existing.copy(connectLatencyMs = rtt))
+                    }
+                }
+            }
+        }
+        runtime.ioJobs = listOf(stdoutJob, stderrJob, stdinJob, resizeJob, latencyJob)
     }
 
     private fun startLocalIoPump(paneId: String, runtime: PaneRuntime, pty: LocalPtySession) {

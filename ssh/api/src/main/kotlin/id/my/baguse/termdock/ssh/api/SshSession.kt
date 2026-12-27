@@ -112,6 +112,8 @@ interface SshSession {
         localPort: Int,
     ): ActivePortForward
 
+    suspend fun measureLatencyMs(): Long? = null
+
     suspend fun disconnect()
 }
 
