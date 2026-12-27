@@ -10,6 +10,7 @@ import com.baguse.sshworkspace.ssh.api.SshSession
 import com.baguse.sshworkspace.ssh.api.SshSessionState
 import com.baguse.sshworkspace.ssh.api.SshShellChannel
 import com.baguse.sshworkspace.transport.api.SshTransport
+import com.baguse.sshworkspace.transport.api.TransportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -68,6 +69,31 @@ internal class SshjSession(
             throw SshException(SshError.Unknown("Failed to open SFTP channel: ${e.message}", e), cause = e)
         }
     }
+
+    override suspend fun openDirectTcpIp(targetHost: String, targetPort: Int): SshTransport =
+        withContext(dispatchers.io) {
+            try {
+                val direct = client.newDirectConnection(targetHost, targetPort)
+                object : SshTransport {
+                    private val _tState = MutableStateFlow<TransportState>(TransportState.Connected)
+                    override val state: StateFlow<TransportState> = _tState.asStateFlow()
+                    override val input: InputStream = direct.inputStream
+                    override val output: OutputStream = direct.outputStream
+
+                    override suspend fun close() {
+                        withContext(dispatchers.io) {
+                            runCatching { direct.close() }
+                            _tState.value = TransportState.Disconnected()
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                throw SshException(
+                    SshError.ProxyConnectionFailed("ssh-jump", "Failed to open direct-tcpip to $targetHost:$targetPort: ${e.message}"),
+                    cause = e,
+                )
+            }
+        }
 
     override suspend fun startLocalForward(
         localHost: String,

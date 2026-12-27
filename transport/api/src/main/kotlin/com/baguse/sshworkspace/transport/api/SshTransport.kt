@@ -51,6 +51,29 @@ sealed interface SshTransportConfig {
         val connectorId: String? = null,
         override val connectTimeoutMs: Int = 30_000,
     ) : SshTransportConfig
+
+    data class Socks5(
+        val proxyHost: String,
+        val proxyPort: Int,
+        val targetHost: String,
+        val targetPort: Int,
+        override val connectTimeoutMs: Int = 15_000,
+    ) : SshTransportConfig
+
+    data class HttpConnect(
+        val proxyHost: String,
+        val proxyPort: Int,
+        val targetHost: String,
+        val targetPort: Int,
+        override val connectTimeoutMs: Int = 15_000,
+    ) : SshTransportConfig
+
+    data class JumpHost(
+        val jumpProfileId: String,
+        val targetHost: String,
+        val targetPort: Int,
+        override val connectTimeoutMs: Int = 20_000,
+    ) : SshTransportConfig
 }
 
 /**

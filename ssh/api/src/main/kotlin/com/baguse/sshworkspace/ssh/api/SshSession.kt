@@ -1,6 +1,7 @@
 package com.baguse.sshworkspace.ssh.api
 
 import com.baguse.sshworkspace.core.common.SshError
+import com.baguse.sshworkspace.transport.api.SshTransport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import java.io.InputStream
@@ -84,6 +85,7 @@ interface SshSession {
 
     suspend fun openShell(pty: PtyConfig = PtyConfig()): SshShellChannel
     suspend fun openSftp(): SftpChannel
+    suspend fun openDirectTcpIp(targetHost: String, targetPort: Int): SshTransport
     suspend fun startLocalForward(
         localHost: String = "127.0.0.1",
         localPort: Int,

@@ -259,7 +259,7 @@ class WorkspaceViewModel(
         username: String,
         password: String,
         selectedKey: SshKeyMetadata? = null,
-        useCloudflared: Boolean = false,
+        transportConfig: TransportConfig = TransportConfig.Direct,
     ) {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
@@ -274,10 +274,9 @@ class WorkspaceViewModel(
                 credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
                 AuthenticationConfig.Password(credentialId = credId)
             }
-            val transport = if (useCloudflared) {
-                TransportConfig.Cloudflared(hostname = trimmedHost)
-            } else {
-                TransportConfig.Direct
+            val resolvedTransport = when (transportConfig) {
+                is TransportConfig.Cloudflared -> TransportConfig.Cloudflared(hostname = trimmedHost)
+                else -> transportConfig
             }
             val profile = SshConnectionProfile(
                 id = UUID.randomUUID().toString(),
@@ -286,7 +285,7 @@ class WorkspaceViewModel(
                 port = port,
                 username = username.trim(),
                 authentication = auth,
-                transport = transport,
+                transport = resolvedTransport,
                 createdAt = now,
                 updatedAt = now,
             )

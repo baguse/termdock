@@ -42,6 +42,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import com.baguse.sshworkspace.domain.connection.SshConnectionProfile
 import com.baguse.sshworkspace.domain.connection.SshKeyMetadata
+import com.baguse.sshworkspace.domain.connection.TransportConfig
 import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
@@ -67,8 +68,8 @@ fun WorkspaceScreen(
             supportsCloudflared = state.supportsCloudflared,
             importStatusMessage = state.importStatusMessage,
             onSelectServer = { profile -> viewModel.connectPaneToProfile(targetPaneId, profile) },
-            onCreateAndConnect = { name, host, port, user, pass, key, useCloudflared ->
-                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, key, useCloudflared)
+            onCreateAndConnect = { name, host, port, user, pass, key, transport ->
+                viewModel.createAndConnectServer(targetPaneId, name, host, port, user, pass, key, transport)
             },
             onImportKey = viewModel::importSshKey,
             onImportConfig = viewModel::importOpenSshConfig,
@@ -366,7 +367,7 @@ private fun ServerPickerDialog(
         user: String,
         pass: String,
         selectedKey: SshKeyMetadata?,
-        useCloudflared: Boolean,
+        transport: TransportConfig,
     ) -> Unit,
     onImportKey: (name: String, privateKeyPem: String, passphrase: String?) -> Unit,
     onImportConfig: (configText: String) -> Unit,
@@ -377,7 +378,10 @@ private fun ServerPickerDialog(
     var port by remember { mutableStateOf("22") }
     var user by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
-    var useCloudflared by remember { mutableStateOf(false) }
+    var transportMode by remember { mutableStateOf("direct") }
+    var proxyHost by remember { mutableStateOf("") }
+    var proxyPort by remember { mutableStateOf("1080") }
+    var jumpProfileId by remember { mutableStateOf<String?>(null) }
     var useKeyAuth by remember { mutableStateOf(false) }
     var selectedKeyId by remember { mutableStateOf<String?>(null) }
     var showKeyImport by remember { mutableStateOf(false) }
@@ -455,10 +459,47 @@ private fun ServerPickerDialog(
                     )
                 }
 
-                if (supportsCloudflared) {
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    AccessoryChip("Direct TCP", transportMode == "direct") { transportMode = "direct" }
+                    if (supportsCloudflared) {
+                        AccessoryChip("Cloudflare", transportMode == "cloudflared") { transportMode = "cloudflared" }
+                    }
+                    AccessoryChip("SOCKS5", transportMode == "socks5") { transportMode = "socks5" }
+                    AccessoryChip("HTTP", transportMode == "http") { transportMode = "http" }
+                    if (servers.isNotEmpty()) {
+                        AccessoryChip("Jump", transportMode == "jump") { transportMode = "jump" }
+                    }
+                }
+                if (transportMode == "socks5" || transportMode == "http") {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        AccessoryChip("Direct TCP", !useCloudflared) { useCloudflared = false }
-                        AccessoryChip("Cloudflare Tunnel", useCloudflared) { useCloudflared = true }
+                        OutlinedTextField(
+                            value = proxyHost,
+                            onValueChange = { proxyHost = it },
+                            label = { Text("Proxy Host") },
+                            singleLine = true,
+                            modifier = Modifier.weight(3f),
+                        )
+                        OutlinedTextField(
+                            value = proxyPort,
+                            onValueChange = { proxyPort = it.filter(Char::isDigit) },
+                            label = { Text("Port") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else if (transportMode == "jump" && servers.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        servers.forEach { jump ->
+                            val selected = (jumpProfileId ?: servers.first().id) == jump.id
+                            AccessoryChip("via ${jump.name}", selected) { jumpProfileId = jump.id }
+                        }
                     }
                 }
                 OutlinedTextField(
@@ -568,6 +609,21 @@ private fun ServerPickerDialog(
             Button(
                 onClick = {
                     if (host.isNotBlank() && user.isNotBlank()) {
+                        val transport = when (transportMode) {
+                            "cloudflared" -> TransportConfig.Cloudflared(hostname = host.trim())
+                            "socks5" -> TransportConfig.Socks5(
+                                proxyHost = proxyHost.trim(),
+                                proxyPort = proxyPort.toIntOrNull() ?: 1080,
+                            )
+                            "http" -> TransportConfig.HttpConnect(
+                                proxyHost = proxyHost.trim(),
+                                proxyPort = proxyPort.toIntOrNull() ?: 8080,
+                            )
+                            "jump" -> TransportConfig.JumpHost(
+                                jumpProfileId = jumpProfileId ?: servers.firstOrNull()?.id.orEmpty(),
+                            )
+                            else -> TransportConfig.Direct
+                        }
                         onCreateAndConnect(
                             name,
                             host,
@@ -575,7 +631,7 @@ private fun ServerPickerDialog(
                             user,
                             password,
                             if (useKeyAuth) selectedKey else null,
-                            useCloudflared,
+                            transport,
                         )
                     }
                 },

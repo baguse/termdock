@@ -172,14 +172,27 @@ class DefaultSshSessionManager(
                 connectTimeoutMs = connectTimeoutMs,
             )
 
-            is TransportConfig.Socks5,
-            is TransportConfig.HttpConnect,
-            is TransportConfig.JumpHost,
-            -> throw SshException(
-                SshError.ProxyConnectionFailed(
-                    providerId = t::class.simpleName ?: "proxy",
-                    reason = "Transport ${t::class.simpleName} is not yet implemented",
-                ),
+            is TransportConfig.Socks5 -> SshTransportConfig.Socks5(
+                proxyHost = t.proxyHost,
+                proxyPort = t.proxyPort,
+                targetHost = hostname,
+                targetPort = port,
+                connectTimeoutMs = connectTimeoutMs,
+            )
+
+            is TransportConfig.HttpConnect -> SshTransportConfig.HttpConnect(
+                proxyHost = t.proxyHost,
+                proxyPort = t.proxyPort,
+                targetHost = hostname,
+                targetPort = port,
+                connectTimeoutMs = connectTimeoutMs,
+            )
+
+            is TransportConfig.JumpHost -> SshTransportConfig.JumpHost(
+                jumpProfileId = t.jumpProfileId,
+                targetHost = hostname,
+                targetPort = port,
+                connectTimeoutMs = connectTimeoutMs,
             )
         }
 

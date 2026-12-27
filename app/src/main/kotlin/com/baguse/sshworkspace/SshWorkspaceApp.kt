@@ -17,6 +17,9 @@ import com.baguse.sshworkspace.ssh.implementation.StreamTransportProvider
 import com.baguse.sshworkspace.ssh.implementation.UnknownHostPrompt
 import com.baguse.sshworkspace.transport.api.SshTransportProvider
 import com.baguse.sshworkspace.transport.directtcp.DirectTcpTransportProvider
+import com.baguse.sshworkspace.transport.httpconnect.HttpConnectTransportProvider
+import com.baguse.sshworkspace.transport.socks5.Socks5TransportProvider
+import com.baguse.sshworkspace.transport.sshjump.JumpHostTransportProvider
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
@@ -56,6 +59,9 @@ val appModule = module {
     single<AppDispatchers> { DefaultAppDispatchers() }
     single { DirectTcpTransportProvider(get()) }
     single { StreamTransportProvider() }
+    single { Socks5TransportProvider(get()) }
+    single { HttpConnectTransportProvider(get()) }
+    single { JumpHostTransportProvider({ get<SshSessionManager>() }, get()) }
     single { HostTrustBridge() }
     single {
         val credentialStore: CredentialStore = get()
