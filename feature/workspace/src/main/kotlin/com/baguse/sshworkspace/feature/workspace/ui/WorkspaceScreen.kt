@@ -51,6 +51,7 @@ import com.baguse.sshworkspace.domain.workspace.PaneTreeOps
 import com.baguse.sshworkspace.domain.workspace.SplitDirection
 import com.baguse.sshworkspace.domain.workspace.WorkspaceTab
 import com.baguse.sshworkspace.feature.workspace.OpenSshDocumentContract
+import com.baguse.sshworkspace.feature.workspace.PendingCredentialPrompt
 import com.baguse.sshworkspace.feature.workspace.TermuxDetector
 import com.baguse.sshworkspace.feature.workspace.WorkspaceViewModel
 import com.baguse.sshworkspace.ssh.api.ActivePortForward
@@ -85,6 +86,15 @@ fun WorkspaceScreen(
 
     val focusedPaneId = activeTab?.focusedPaneId
         ?: activeTab?.let { PaneTreeOps.collectPaneIds(it.rootPane).firstOrNull() }
+
+    state.pendingCredentialPrompt?.let { prompt ->
+        CredentialPromptDialog(
+            prompt = prompt,
+            sshKeys = state.sshKeys,
+            onSubmit = { pass, key -> viewModel.submitCredentialsAndConnect(prompt, pass, key) },
+            onDismiss = viewModel::dismissCredentialPrompt,
+        )
+    }
 
     if (state.showTunnelsDialog) {
         TunnelsDialog(
@@ -1021,6 +1031,72 @@ private fun CommandPaletteDialog(
         },
         confirmButton = {
             TextButton(onClick = onDismiss) { Text("Close") }
+        },
+    )
+}
+
+@Composable
+private fun CredentialPromptDialog(
+    prompt: PendingCredentialPrompt,
+    sshKeys: List<SshKeyMetadata>,
+    onSubmit: (password: String, selectedKey: SshKeyMetadata?) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var useKey by remember { mutableStateOf(sshKeys.isNotEmpty()) }
+    var selectedKeyId by remember { mutableStateOf(sshKeys.firstOrNull()?.id) }
+    var password by remember { mutableStateOf("") }
+    val selectedKey = sshKeys.firstOrNull { it.id == selectedKeyId } ?: sshKeys.firstOrNull()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Credentials for ${prompt.profile.name}") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "${prompt.profile.username}@${prompt.profile.hostname}:${prompt.profile.port}",
+                    style = MaterialTheme.typography.labelMedium,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    AccessoryChip("Password", !useKey) { useKey = false }
+                    if (sshKeys.isNotEmpty()) {
+                        AccessoryChip("SSH Key", useKey) { useKey = true }
+                    }
+                }
+                if (useKey && sshKeys.isNotEmpty()) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        sshKeys.forEach { key ->
+                            AccessoryChip(
+                                label = "${key.name} (${key.algorithm})",
+                                active = key.id == selectedKey?.id,
+                            ) { selectedKeyId = key.id }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = password,
+                        onValueChange = { password = it },
+                        label = { Text("Password") },
+                        singleLine = true,
+                        visualTransformation = PasswordVisualTransformation(),
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    onSubmit(password, if (useKey) selectedKey else null)
+                },
+            ) {
+                Text("Save & Connect")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
         },
     )
 }

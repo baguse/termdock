@@ -32,6 +32,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 
+data class PendingCredentialPrompt(
+    val paneId: String,
+    val profile: SshConnectionProfile,
+)
+
 data class WorkspaceUiState(
     val workspace: Workspace? = null,
     val servers: List<SshConnectionProfile> = emptyList(),
@@ -46,6 +51,7 @@ data class WorkspaceUiState(
     val showCommandPalette: Boolean = false,
     val pendingSnippetConfirm: CommandSnippet? = null,
     val serverPickerTargetPaneId: String? = null,
+    val pendingCredentialPrompt: PendingCredentialPrompt? = null,
     val showTunnelsDialog: Boolean = false,
     val supportsCloudflared: Boolean = false,
     val importStatusMessage: String? = null,
@@ -71,6 +77,7 @@ class WorkspaceViewModel(
         val showCommandPalette: Boolean = false,
         val pendingSnippetConfirm: CommandSnippet? = null,
         val serverPickerTargetPaneId: String? = null,
+        val pendingCredentialPrompt: PendingCredentialPrompt? = null,
         val showTunnelsDialog: Boolean = false,
         val importStatusMessage: String? = null,
     )
@@ -111,6 +118,7 @@ class WorkspaceViewModel(
             showCommandPalette = local.showCommandPalette,
             pendingSnippetConfirm = local.pendingSnippetConfirm,
             serverPickerTargetPaneId = local.serverPickerTargetPaneId,
+            pendingCredentialPrompt = local.pendingCredentialPrompt,
             showTunnelsDialog = local.showTunnelsDialog,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
             importStatusMessage = local.importStatusMessage,
@@ -337,13 +345,67 @@ class WorkspaceViewModel(
 
     fun connectPaneToProfile(paneId: String, profile: SshConnectionProfile) {
         localUi.update { it.copy(serverPickerTargetPaneId = null) }
-        updateActiveTab { tab ->
-            tab.copy(
-                rootPane = PaneTreeOps.updatePaneServer(tab.rootPane, paneId, profile.id, profile.name),
-                focusedPaneId = paneId,
-            )
+        viewModelScope.launch {
+            val missingCredential = when (val auth = profile.authentication) {
+                is AuthenticationConfig.Password -> credentialStore.getSecret(auth.credentialId) == null
+                is AuthenticationConfig.PrivateKey -> credentialStore.getSecret(auth.keyId) == null
+                is AuthenticationConfig.Agent -> false
+            }
+            if (missingCredential) {
+                localUi.update {
+                    it.copy(pendingCredentialPrompt = PendingCredentialPrompt(paneId = paneId, profile = profile))
+                }
+                return@launch
+            }
+            updateActiveTab { tab ->
+                tab.copy(
+                    rootPane = PaneTreeOps.updatePaneServer(tab.rootPane, paneId, profile.id, profile.name),
+                    focusedPaneId = paneId,
+                )
+            }
+            coordinator.connectPane(paneId, profile)
         }
-        coordinator.connectPane(paneId, profile)
+    }
+
+    fun dismissCredentialPrompt() {
+        localUi.update { it.copy(pendingCredentialPrompt = null) }
+    }
+
+    fun submitCredentialsAndConnect(
+        prompt: PendingCredentialPrompt,
+        password: String,
+        selectedKey: SshKeyMetadata?,
+    ) {
+        viewModelScope.launch {
+            val updatedAuth = if (selectedKey != null) {
+                AuthenticationConfig.PrivateKey(
+                    keyId = selectedKey.credentialId,
+                    passphraseCredentialId = selectedKey.passphraseCredentialId,
+                )
+            } else {
+                val credId = "cred-${UUID.randomUUID()}"
+                credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
+                AuthenticationConfig.Password(credentialId = credId)
+            }
+            val updatedProfile = prompt.profile.copy(
+                authentication = updatedAuth,
+                updatedAt = System.currentTimeMillis(),
+            )
+            serverRepository.upsertServer(updatedProfile)
+            localUi.update { it.copy(pendingCredentialPrompt = null) }
+            updateActiveTab { tab ->
+                tab.copy(
+                    rootPane = PaneTreeOps.updatePaneServer(
+                        tab.rootPane,
+                        prompt.paneId,
+                        updatedProfile.id,
+                        updatedProfile.name,
+                    ),
+                    focusedPaneId = prompt.paneId,
+                )
+            }
+            coordinator.connectPane(prompt.paneId, updatedProfile)
+        }
     }
 
     fun createAndConnectServer(
