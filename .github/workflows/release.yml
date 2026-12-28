@@ -53,12 +53,19 @@ jobs:
           GO_VER=$(grep -E '^go ' /tmp/cloudflared/go.mod | awk '{print $2}')
           curl -fsSL "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" | sudo tar -C /usr/local -xz
           export PATH="/usr/local/go/bin:$PATH"
-          NDK_BIN=$(find "$ANDROID_HOME/ndk" -maxdepth 5 -type d -name "bin" | grep "llvm/prebuilt/linux-x86_64/bin" | sort -V | tail -n 1)
-          if [ -z "$NDK_BIN" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-            "$SDKMANAGER" "ndk;27.2.12479018"
-            NDK_BIN=$(find "$ANDROID_HOME/ndk" -maxdepth 5 -type d -name "bin" | grep "llvm/prebuilt/linux-x86_64/bin" | sort -V | tail -n 1)
+          NDK_BIN=""
+          if [ -n "${ANDROID_NDK_HOME:-}" ] && [ -d "$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin" ]; then
+            NDK_BIN="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
           fi
+          if [ -z "$NDK_BIN" ] && [ -d "$ANDROID_HOME/ndk" ]; then
+            NDK_BIN=$(find "$ANDROID_HOME/ndk" -maxdepth 5 -type d -path "*llvm/prebuilt/linux-x86_64/bin" 2>/dev/null | sort -V | tail -n 1 || true)
+          fi
+          if [ -z "$NDK_BIN" ] || [ ! -x "$NDK_BIN/aarch64-linux-android29-clang" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+            "$SDKMANAGER" --install "ndk;27.2.12479018"
+            NDK_BIN="$ANDROID_HOME/ndk/27.2.12479018/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          fi
+          echo "Using NDK_BIN=$NDK_BIN"
           mkdir -p integrations/cloudflared/src/main/jniLibs/arm64-v8a
           mkdir -p integrations/cloudflared/src/main/jniLibs/x86_64
           cd /tmp/cloudflared
