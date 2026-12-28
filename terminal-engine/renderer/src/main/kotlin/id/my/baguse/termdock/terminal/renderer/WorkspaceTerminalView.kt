@@ -87,10 +87,13 @@ fun WorkspaceTerminalView(
             val view = TerminalView(ctx, null).apply {
                 isFocusable = true
                 isFocusableInTouchMode = true
-                setTypeface(Typeface.MONOSPACE)
                 setBackgroundColor(bgArgb)
+                // setTextSize must be called before setTypeface (or anything touching mRenderer),
+                // because TerminalView leaves mRenderer null until setTextSize initializes it
+                // with Typeface.MONOSPACE.
                 val px = spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f))
                 setTextSize(px)
+                setTypeface(Typeface.MONOSPACE)
                 setTerminalViewClient(
                     object : TerminalViewClient {
                         override fun onScale(scale: Float): Float {
