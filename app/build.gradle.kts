@@ -88,6 +88,7 @@ android {
     packaging {
         jniLibs {
             useLegacyPackaging = true
+            pickFirsts += "**/libtermux.so"
         }
         resources {
             excludes += listOf(

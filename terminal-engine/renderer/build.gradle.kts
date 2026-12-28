@@ -6,9 +6,22 @@ plugins {
 android {
     namespace = "id.my.baguse.termdock.terminal.renderer"
     compileSdk = 37
+    ndkVersion = "27.1.12297006"
 
     defaultConfig {
         minSdk = 29
+        externalNativeBuild {
+            cmake {
+                arguments += listOf("-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON")
+            }
+        }
+    }
+
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
     }
 
     compileOptions {
