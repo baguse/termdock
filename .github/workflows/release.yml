@@ -47,14 +47,29 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
 
-      - name: Download Bundled cloudflared Binaries
+      - name: Build Android cloudflared Binaries (arm64-v8a & x86_64)
         run: |
+          git clone --depth 1 https://github.com/cloudflare/cloudflared.git /tmp/cloudflared
+          GO_VER=$(grep -E '^go ' /tmp/cloudflared/go.mod | awk '{print $2}')
+          curl -fsSL "https://go.dev/dl/go${GO_VER}.linux-amd64.tar.gz" | sudo tar -C /usr/local -xz
+          export PATH="/usr/local/go/bin:$PATH"
+          NDK_BIN=$(find "$ANDROID_HOME/ndk" -maxdepth 5 -type d -name "bin" | grep "llvm/prebuilt/linux-x86_64/bin" | sort -V | tail -n 1)
+          if [ -z "$NDK_BIN" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+            "$SDKMANAGER" "ndk;27.2.12479018"
+            NDK_BIN=$(find "$ANDROID_HOME/ndk" -maxdepth 5 -type d -name "bin" | grep "llvm/prebuilt/linux-x86_64/bin" | sort -V | tail -n 1)
+          fi
           mkdir -p integrations/cloudflared/src/main/jniLibs/arm64-v8a
           mkdir -p integrations/cloudflared/src/main/jniLibs/x86_64
-          curl -fSL -o integrations/cloudflared/src/main/jniLibs/arm64-v8a/libcloudflared.so \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64
-          curl -fSL -o integrations/cloudflared/src/main/jniLibs/x86_64/libcloudflared.so \
-            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          cd /tmp/cloudflared
+          CGO_ENABLED=1 GOOS=android GOARCH=arm64 CC="$NDK_BIN/aarch64-linux-android29-clang" \
+            go build -trimpath -ldflags="-s -w -extldflags=-Wl,-z,max-page-size=16384" \
+            -o "$GITHUB_WORKSPACE/integrations/cloudflared/src/main/jniLibs/arm64-v8a/libcloudflared.so" ./cmd/cloudflared
+          CGO_ENABLED=1 GOOS=android GOARCH=amd64 CC="$NDK_BIN/x86_64-linux-android29-clang" \
+            go build -trimpath -ldflags="-s -w -extldflags=-Wl,-z,max-page-size=16384" \
+            -o "$GITHUB_WORKSPACE/integrations/cloudflared/src/main/jniLibs/x86_64/libcloudflared.so" ./cmd/cloudflared
+          cd "$GITHUB_WORKSPACE"
+          rm -rf /tmp/cloudflared
           chmod 755 integrations/cloudflared/src/main/jniLibs/arm64-v8a/libcloudflared.so \
                     integrations/cloudflared/src/main/jniLibs/x86_64/libcloudflared.so
           ls -lh integrations/cloudflared/src/main/jniLibs/*/libcloudflared.so

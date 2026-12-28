@@ -69,6 +69,7 @@ class CloudflaredTransportProvider(
                 ).apply {
                     environment()["HOME"] = cloudflaredHome.absolutePath
                     environment()["TMPDIR"] = context.cacheDir.absolutePath
+                    environment()["SSL_CERT_DIR"] = "/system/etc/security/cacerts"
                     redirectErrorStream(false)
                 }.start()
             } catch (e: Exception) {
