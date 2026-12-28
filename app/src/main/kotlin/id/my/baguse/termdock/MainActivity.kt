@@ -38,6 +38,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.core.designsystem.SshWorkspaceTheme
 import id.my.baguse.termdock.feature.home.HomeViewModel
@@ -106,6 +109,17 @@ class MainActivity : FragmentActivity() {
                 } else if (!unlocked) {
                     promptBiometricUnlock { unlocked = true }
                 }
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner, prefs.biometricLockEnabled) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_STOP && prefs.biometricLockEnabled) {
+                        unlocked = false
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
             SshWorkspaceTheme(darkTheme = prefs.darkTheme) {

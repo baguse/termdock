@@ -71,7 +71,7 @@ val appModule = module {
     single { HostTrustBridge() }
     single {
         val credentialStore: CredentialStore = get()
-        SecretResolver { id -> credentialStore.getSecret(id)?.toString(Charsets.UTF_8) }
+        SecretResolver { id -> credentialStore.getSecret(id) }
     }
     single {
         val bridge: HostTrustBridge = get()

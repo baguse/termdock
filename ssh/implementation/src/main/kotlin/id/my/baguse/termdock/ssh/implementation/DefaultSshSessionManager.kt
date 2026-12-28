@@ -37,7 +37,7 @@ import java.util.concurrent.ConcurrentHashMap
  * Provides decrypted credentials on demand without leaking them into Room or logs.
  */
 fun interface SecretResolver {
-    suspend fun resolve(credentialId: String): String?
+    suspend fun resolve(credentialId: String): ByteArray?
 }
 
 /**
@@ -157,25 +157,46 @@ class DefaultSshSessionManager(
     private suspend fun authenticate(client: SSHClient, profile: SshConnectionProfile) {
         when (val auth = profile.authentication) {
             is AuthenticationConfig.Password -> {
-                val password = secretResolver.resolve(auth.credentialId)
+                val passwordBytes = secretResolver.resolve(auth.credentialId)
                     ?: throw SshException(SshError.AuthenticationFailed("Missing password credential"))
-                client.auth(
-                    profile.username,
-                    AuthPassword(PasswordUtils.createOneOff(password.toCharArray())),
-                    AuthKeyboardInteractive(
-                        PasswordResponseProvider(PasswordUtils.createOneOff(password.toCharArray())),
-                    ),
-                )
+                val charBuf = Charsets.UTF_8.decode(java.nio.ByteBuffer.wrap(passwordBytes))
+                val passwordChars = CharArray(charBuf.remaining()).also { charBuf.get(it) }
+                passwordBytes.fill(0)
+                if (charBuf.hasArray()) charBuf.array().fill('\u0000')
+                try {
+                    client.auth(
+                        profile.username,
+                        AuthPassword(PasswordUtils.createOneOff(passwordChars.copyOf())),
+                        AuthKeyboardInteractive(
+                            PasswordResponseProvider(PasswordUtils.createOneOff(passwordChars.copyOf())),
+                        ),
+                    )
+                } finally {
+                    passwordChars.fill('\u0000')
+                }
             }
 
             is AuthenticationConfig.PrivateKey -> {
-                val privateKeyPem = secretResolver.resolve(auth.keyId)
+                val keyBytes = secretResolver.resolve(auth.keyId)
                     ?: throw SshException(SshError.AuthenticationFailed("Missing private key"))
-                val passphrase = auth.passphraseCredentialId?.let { secretResolver.resolve(it) }
-                val keyProvider = if (passphrase != null) {
-                    client.loadKeys(privateKeyPem, null, net.schmizz.sshj.userauth.password.PasswordUtils.createOneOff(passphrase.toCharArray()))
-                } else {
-                    client.loadKeys(StringReader(privateKeyPem).readText(), null, null)
+                val privateKeyPem = keyBytes.toString(Charsets.UTF_8)
+                keyBytes.fill(0)
+                val passphraseBytes = auth.passphraseCredentialId?.let { secretResolver.resolve(it) }
+                val passphraseChars = passphraseBytes?.let { bytes ->
+                    val buf = Charsets.UTF_8.decode(java.nio.ByteBuffer.wrap(bytes))
+                    CharArray(buf.remaining()).also { buf.get(it) }.also {
+                        bytes.fill(0)
+                        if (buf.hasArray()) buf.array().fill('\u0000')
+                    }
+                }
+                val keyProvider = try {
+                    if (passphraseChars != null) {
+                        client.loadKeys(privateKeyPem, null, PasswordUtils.createOneOff(passphraseChars.copyOf()))
+                    } else {
+                        client.loadKeys(StringReader(privateKeyPem).readText(), null, null)
+                    }
+                } finally {
+                    passphraseChars?.fill('\u0000')
                 }
                 client.authPublickey(profile.username, keyProvider)
             }

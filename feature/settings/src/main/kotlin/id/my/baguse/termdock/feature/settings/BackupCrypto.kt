@@ -22,11 +22,31 @@ data class BackupSnippetDto(
 )
 
 @Serializable
+data class BackupSshKeyDto(
+    val id: String,
+    val name: String,
+    val algorithm: String,
+    val credentialId: String,
+    val passphraseCredentialId: String? = null,
+    val createdAt: Long,
+    val privateKeyBase64: String,
+    val passphraseBase64: String? = null,
+)
+
+@Serializable
+data class BackupCredentialDto(
+    val credentialId: String,
+    val secretBase64: String,
+)
+
+@Serializable
 data class TermdockBackupBundle(
-    val version: Int = 1,
+    val version: Int = 2,
     val createdAt: Long = System.currentTimeMillis(),
     val servers: List<SshConnectionProfile> = emptyList(),
     val snippets: List<BackupSnippetDto> = emptyList(),
+    val sshKeys: List<BackupSshKeyDto> = emptyList(),
+    val credentials: List<BackupCredentialDto> = emptyList(),
 )
 
 object BackupCrypto {
