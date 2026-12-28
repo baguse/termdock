@@ -40,6 +40,15 @@ data class BackupCredentialDto(
 )
 
 @Serializable
+data class BackupKnownHostDto(
+    val hostname: String,
+    val port: Int,
+    val algorithm: String,
+    val fingerprint: String,
+    val trustedAt: Long,
+)
+
+@Serializable
 data class TermdockBackupBundle(
     val version: Int = 2,
     val createdAt: Long = System.currentTimeMillis(),
@@ -47,6 +56,7 @@ data class TermdockBackupBundle(
     val snippets: List<BackupSnippetDto> = emptyList(),
     val sshKeys: List<BackupSshKeyDto> = emptyList(),
     val credentials: List<BackupCredentialDto> = emptyList(),
+    val knownHosts: List<BackupKnownHostDto> = emptyList(),
 )
 
 object BackupCrypto {

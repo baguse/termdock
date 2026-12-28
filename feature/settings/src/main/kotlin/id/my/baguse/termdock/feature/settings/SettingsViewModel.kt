@@ -199,7 +199,11 @@ class SettingsViewModel(
         }
     }
 
-    fun exportBackup(passphrase: String, onEncrypted: (ByteArray) -> Unit) {
+    fun exportBackup(
+        passphrase: String,
+        includeCredentials: Boolean = true,
+        onEncrypted: (ByteArray) -> Unit,
+    ) {
         viewModelScope.launch {
             runCatching {
                 val servers = serverRepository.observeServers().firstOrNull().orEmpty()
@@ -213,36 +217,57 @@ class SettingsViewModel(
                         requiresConfirmation = it.requiresConfirmation,
                     )
                 }
-                val keys = sshKeyRepository.observeKeys().firstOrNull().orEmpty()
                 val encoder = java.util.Base64.getEncoder()
-                val keyDtos = keys.mapNotNull { key ->
-                    val rawPriv = credentialStore.getSecret(key.credentialId) ?: return@mapNotNull null
-                    val privB64 = encoder.encodeToString(rawPriv)
-                    rawPriv.fill(0)
-                    val passB64 = key.passphraseCredentialId?.let { pId ->
-                        credentialStore.getSecret(pId)?.let { rawPass ->
-                            encoder.encodeToString(rawPass).also { rawPass.fill(0) }
+                val keyDtos = if (includeCredentials) {
+                    val keys = sshKeyRepository.observeKeys().firstOrNull().orEmpty()
+                    keys.mapNotNull { key ->
+                        val rawPriv = credentialStore.getSecret(key.credentialId) ?: return@mapNotNull null
+                        val privB64 = encoder.encodeToString(rawPriv)
+                        rawPriv.fill(0)
+                        val passB64 = key.passphraseCredentialId?.let { pId ->
+                            credentialStore.getSecret(pId)?.let { rawPass ->
+                                encoder.encodeToString(rawPass).also { rawPass.fill(0) }
+                            }
                         }
+                        BackupSshKeyDto(
+                            id = key.id,
+                            name = key.name,
+                            algorithm = key.algorithm,
+                            credentialId = key.credentialId,
+                            passphraseCredentialId = key.passphraseCredentialId,
+                            createdAt = key.createdAt,
+                            privateKeyBase64 = privB64,
+                            passphraseBase64 = passB64,
+                        )
                     }
-                    BackupSshKeyDto(
-                        id = key.id,
-                        name = key.name,
-                        algorithm = key.algorithm,
-                        credentialId = key.credentialId,
-                        passphraseCredentialId = key.passphraseCredentialId,
-                        createdAt = key.createdAt,
-                        privateKeyBase64 = privB64,
-                        passphraseBase64 = passB64,
-                    )
+                } else {
+                    emptyList()
                 }
-                val credIds = servers.mapNotNull {
-                    (it.authentication as? AuthenticationConfig.Password)?.credentialId
-                }.distinct()
-                val credDtos = credIds.mapNotNull { credId ->
-                    val raw = credentialStore.getSecret(credId) ?: return@mapNotNull null
-                    val b64 = encoder.encodeToString(raw)
-                    raw.fill(0)
-                    BackupCredentialDto(credentialId = credId, secretBase64 = b64)
+                val credDtos = if (includeCredentials) {
+                    val credIds = servers.mapNotNull {
+                        (it.authentication as? AuthenticationConfig.Password)?.credentialId
+                    }.distinct()
+                    credIds.mapNotNull { credId ->
+                        val raw = credentialStore.getSecret(credId) ?: return@mapNotNull null
+                        val b64 = encoder.encodeToString(raw)
+                        raw.fill(0)
+                        BackupCredentialDto(credentialId = credId, secretBase64 = b64)
+                    }
+                } else {
+                    emptyList()
+                }
+                val knownHostDtos = if (includeCredentials) {
+                    hostKeyVerifier.observeKnownHosts().firstOrNull().orEmpty().map {
+                        BackupKnownHostDto(
+                            hostname = it.hostname,
+                            port = it.port,
+                            algorithm = it.algorithm,
+                            fingerprint = it.fingerprint,
+                            trustedAt = it.trustedAt,
+                        )
+                    }
+                } else {
+                    emptyList()
                 }
                 withContext(dispatchers.default) {
                     BackupCrypto.encrypt(
@@ -251,12 +276,17 @@ class SettingsViewModel(
                             snippets = snippets,
                             sshKeys = keyDtos,
                             credentials = credDtos,
+                            knownHosts = knownHostDtos,
                         ),
                         passphrase,
                     )
                 }
             }.onSuccess { bytes ->
-                actionMessage.value = "Encrypted backup ready."
+                actionMessage.value = if (includeCredentials) {
+                    "Full encrypted backup ready."
+                } else {
+                    "Encrypted config backup ready."
+                }
                 onEncrypted(bytes)
             }.onFailure { e ->
                 actionMessage.value = "Backup export failed: ${e.message}"
@@ -299,6 +329,14 @@ class SettingsViewModel(
                     )
                 }
                 bundle.servers.forEach { serverRepository.upsertServer(it) }
+                bundle.knownHosts.forEach { kh ->
+                    hostKeyVerifier.trustHost(
+                        hostname = kh.hostname,
+                        port = kh.port,
+                        algorithm = kh.algorithm,
+                        fingerprint = kh.fingerprint,
+                    )
+                }
                 bundle.snippets.forEach { dto ->
                     snippetRepository.upsertSnippet(
                         CommandSnippet(
@@ -314,7 +352,8 @@ class SettingsViewModel(
                 bundle
             }.onSuccess { bundle ->
                 actionMessage.value =
-                    "Restored ${bundle.servers.size} server(s), ${bundle.sshKeys.size} key(s), ${bundle.snippets.size} snippet(s)."
+                    "Restored ${bundle.servers.size} server(s), ${bundle.sshKeys.size} key(s), " +
+                    "${bundle.knownHosts.size} host(s), ${bundle.snippets.size} snippet(s)."
             }.onFailure { e ->
                 actionMessage.value = "Backup import failed: ${e.message ?: "Wrong passphrase or corrupt file"}"
             }

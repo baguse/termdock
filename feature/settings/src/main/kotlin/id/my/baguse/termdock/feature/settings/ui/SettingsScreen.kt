@@ -24,6 +24,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -70,6 +71,7 @@ fun SettingsScreen(
     var pushTargetKey by remember { mutableStateOf<SshKeyMetadata?>(null) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showExportPassphraseDialog by remember { mutableStateOf(false) }
+    var includeCredentialsInBackup by remember { mutableStateOf(true) }
     var pendingImportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var backupPassphrase by remember { mutableStateOf("") }
 
@@ -104,20 +106,38 @@ fun SettingsScreen(
             onDismissRequest = { showExportPassphraseDialog = false },
             title = { Text("Encrypt Backup") },
             text = {
-                PasswordOutlinedTextField(
-                    value = backupPassphrase,
-                    onValueChange = { backupPassphrase = it },
-                    label = "Backup Passphrase",
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PasswordOutlinedTextField(
+                        value = backupPassphrase,
+                        onValueChange = { backupPassphrase = it },
+                        label = "Backup Passphrase",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.clickable {
+                            includeCredentialsInBackup = !includeCredentialsInBackup
+                        },
+                    ) {
+                        Checkbox(
+                            checked = includeCredentialsInBackup,
+                            onCheckedChange = { includeCredentialsInBackup = it },
+                        )
+                        Text(
+                            text = "Include SSH keys, passwords & known hosts",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
             },
             confirmButton = {
                 Button(
                     onClick = {
                         val pass = backupPassphrase
+                        val includeCreds = includeCredentialsInBackup
                         backupPassphrase = ""
                         showExportPassphraseDialog = false
-                        viewModel.exportBackup(pass) { bytes ->
+                        viewModel.exportBackup(pass, includeCredentials = includeCreds) { bytes ->
                             pendingExportBytes = bytes
                             exportBackupLauncher.launch("termdock-backup.tdkb")
                         }
