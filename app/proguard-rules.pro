@@ -3,9 +3,9 @@
     native <methods>;
 }
 
-# ConnectBot termlib JNI callbacks
--keep class org.connectbot.terminal.** { *; }
--dontwarn org.connectbot.terminal.**
+# Termux terminal-emulator / terminal-view JNI
+-keep class com.termux.** { *; }
+-dontwarn com.termux.**
 
 # Local shell JNI
 -keep class id.my.baguse.termdock.integrations.localshell.** { *; }

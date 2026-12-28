@@ -24,7 +24,7 @@ android {
 dependencies {
     implementation(project(":terminal-engine:api"))
     implementation(libs.kotlinx.coroutines.core)
-    implementation(libs.termlib)
+    implementation(libs.termux.terminal.view)
 
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)

@@ -20,6 +20,7 @@ sshj = "0.50.0"
 bouncycastle = "1.80"
 eddsa = "0.3.0"
 termlib = "0.5.1"
+termuxTerminalView = "v0.118.3"
 
 junit = "4.13.2"
 mockk = "1.14.2"
@@ -64,6 +65,7 @@ bcprov = { group = "org.bouncycastle", name = "bcprov-jdk18on", version.ref = "b
 bcpkix = { group = "org.bouncycastle", name = "bcpkix-jdk18on", version.ref = "bouncycastle" }
 eddsa = { group = "net.i2p.crypto", name = "eddsa", version.ref = "eddsa" }
 termlib = { group = "org.connectbot", name = "termlib", version.ref = "termlib" }
+termux-terminal-view = { group = "com.github.termux.termux-app", name = "terminal-view", version.ref = "termuxTerminalView" }
 
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 mockk = { group = "io.mockk", name = "mockk", version.ref = "mockk" }

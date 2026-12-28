@@ -1,5 +1,9 @@
 package id.my.baguse.termdock.terminal.renderer
 
+import android.util.Log
+import com.termux.terminal.SshTerminalSessionBridge
+import com.termux.terminal.TerminalSession
+import com.termux.terminal.TerminalSessionClient
 import id.my.baguse.termdock.terminal.api.TerminalDimensions
 import id.my.baguse.termdock.terminal.api.TerminalEmulator
 import id.my.baguse.termdock.terminal.api.TerminalKey
@@ -11,15 +15,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import org.connectbot.terminal.TerminalEmulatorFactory
-import org.connectbot.terminal.VTermKey
-import org.connectbot.terminal.TerminalEmulator as TermlibEmulator
 import java.nio.ByteBuffer
 import java.nio.CharBuffer
 import java.nio.charset.CodingErrorAction
 
 /**
- * Wraps ConnectBot's libvterm-backed [TermlibEmulator] behind our [TerminalEmulator] abstraction.
+ * Wraps Termux's [TerminalSession] / [com.termux.terminal.TerminalEmulator] behind our [TerminalEmulator] abstraction.
  */
 class TermlibTerminalAdapter(
     initialDimensions: TerminalDimensions = TerminalDimensions(columns = 80, rows = 24),
@@ -42,32 +43,91 @@ class TermlibTerminalAdapter(
     private var pendingUtf8Tail = ByteArray(0)
     private val ansiRegex = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
 
-    internal val termlib: TermlibEmulator = TerminalEmulatorFactory.create(
-        initialRows = initialDimensions.rows,
-        initialCols = initialDimensions.columns,
-        onKeyboardInput = { bytes ->
-            val emitted = _outgoingBytes.tryEmit(bytes)
-            if (android.util.Log.isLoggable("TermdockIO", android.util.Log.DEBUG)) {
-                android.util.Log.d("TermdockIO", "onKeyboardInput len=${bytes.size} emitted=$emitted")
-            }
-        },
-        onResize = { newDims ->
-            _resizedDimensions.value = TerminalDimensions(
-                columns = newDims.columns.coerceAtLeast(1),
-                rows = newDims.rows.coerceAtLeast(1),
-            )
-        },
-    )
+    @Volatile
+    internal var onTextChangedCallback: (() -> Unit)? = null
+
+    @Volatile
+    internal var onCopyToClipboardCallback: ((String) -> Unit)? = null
+
+    @Volatile
+    internal var onPasteFromClipboardCallback: (() -> Unit)? = null
+
+    private val sessionClient = object : TerminalSessionClient {
+        override fun onTextChanged(changedSession: TerminalSession) {
+            onTextChangedCallback?.invoke()
+            notifyDimensionsFromEmulator()
+        }
+
+        override fun onTitleChanged(changedSession: TerminalSession) = Unit
+        override fun onSessionFinished(finishedSession: TerminalSession) = Unit
+        override fun onCopyTextToClipboard(session: TerminalSession, text: String?) {
+            if (!text.isNullOrEmpty()) onCopyToClipboardCallback?.invoke(text)
+        }
+
+        override fun onPasteTextFromClipboard(session: TerminalSession?) {
+            onPasteFromClipboardCallback?.invoke()
+        }
+
+        override fun onBell(session: TerminalSession) = Unit
+        override fun onColorsChanged(session: TerminalSession) = Unit
+        override fun onTerminalCursorStateChange(state: Boolean) = Unit
+        override fun getTerminalCursorStyle(): Int = com.termux.terminal.TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE
+        override fun logError(tag: String?, message: String?) {
+            if (message != null) Log.e(tag ?: "TermuxTerm", message)
+        }
+
+        override fun logWarn(tag: String?, message: String?) {
+            if (message != null) Log.w(tag ?: "TermuxTerm", message)
+        }
+
+        override fun logInfo(tag: String?, message: String?) = Unit
+        override fun logDebug(tag: String?, message: String?) = Unit
+        override fun logVerbose(tag: String?, message: String?) = Unit
+        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) {
+            Log.e(tag ?: "TermuxTerm", message.orEmpty(), e)
+        }
+
+        override fun logStackTrace(tag: String?, e: Exception?) {
+            Log.e(tag ?: "TermuxTerm", "Error", e)
+        }
+    }
+
+    internal val bridge: SshTerminalSessionBridge = SshTerminalSessionBridge(
+        initialDimensions.columns,
+        initialDimensions.rows,
+        sessionClient,
+    ) { bytes ->
+        val emitted = _outgoingBytes.tryEmit(bytes)
+        if (Log.isLoggable("TermdockIO", Log.DEBUG)) {
+            Log.d("TermdockIO", "onKeyboardInput len=${bytes.size} emitted=$emitted")
+        }
+    }
+
+    internal val session: TerminalSession
+        get() = bridge.session
 
     override val dimensions: TerminalDimensions
         get() = TerminalDimensions(
-            columns = termlib.dimensions.columns.coerceAtLeast(1),
-            rows = termlib.dimensions.rows.coerceAtLeast(1),
+            columns = bridge.columns,
+            rows = bridge.rows,
         )
+
+    internal fun notifyDimensionsFromEmulator() {
+        val cols = bridge.columns
+        val rows = bridge.rows
+        val current = _resizedDimensions.value
+        if (current.columns != cols || current.rows != rows) {
+            _resizedDimensions.value = TerminalDimensions(columns = cols, rows = rows)
+        }
+    }
+
+    internal fun applyColors(bgArgb: Int, fgArgb: Int) {
+        bridge.applyColors(bgArgb, fgArgb)
+    }
 
     override fun writeOutput(bytes: ByteArray, length: Int) {
         if (length <= 0) return
-        termlib.writeInput(bytes, 0, length)
+        bridge.appendOutput(bytes, length)
         synchronized(recentTextLock) {
             val combined = if (pendingUtf8Tail.isEmpty()) {
                 ByteBuffer.wrap(bytes, 0, length)
@@ -114,52 +174,57 @@ class TermlibTerminalAdapter(
     }
 
     override fun sendText(text: String, modifiers: TerminalModifiers) {
-        val modMask = modifiers.toVTermMask()
-        text.codePoints().forEach { codePoint ->
-            termlib.dispatchCharacter(modMask, codePoint)
+        if (text.isEmpty()) return
+        if (modifiers.ctrl && text.length == 1) {
+            val code = text[0].uppercaseChar().code
+            if (code in 0x40..0x5F) {
+                _outgoingBytes.tryEmit(byteArrayOf((code - 0x40).toByte()))
+                return
+            }
+        }
+        val bytes = text.toByteArray(Charsets.UTF_8)
+        if (modifiers.alt) {
+            _outgoingBytes.tryEmit(byteArrayOf(0x1B) + bytes)
+        } else {
+            _outgoingBytes.tryEmit(bytes)
         }
     }
 
     override fun sendKey(key: TerminalKey, modifiers: TerminalModifiers) {
-        termlib.dispatchKey(modifiers.toVTermMask(), key.toVTermKey())
+        val seq: ByteArray = when (key) {
+            TerminalKey.ESCAPE -> byteArrayOf(0x1B)
+            TerminalKey.TAB -> byteArrayOf(0x09)
+            TerminalKey.ENTER -> byteArrayOf(0x0D)
+            TerminalKey.BACKSPACE -> byteArrayOf(0x7F)
+            TerminalKey.DELETE -> "\u001B[3~".toByteArray()
+            TerminalKey.ARROW_UP -> "\u001B[A".toByteArray()
+            TerminalKey.ARROW_DOWN -> "\u001B[B".toByteArray()
+            TerminalKey.ARROW_RIGHT -> "\u001B[C".toByteArray()
+            TerminalKey.ARROW_LEFT -> "\u001B[D".toByteArray()
+            TerminalKey.HOME -> "\u001B[H".toByteArray()
+            TerminalKey.END -> "\u001B[F".toByteArray()
+            TerminalKey.PAGE_UP -> "\u001B[5~".toByteArray()
+            TerminalKey.PAGE_DOWN -> "\u001B[6~".toByteArray()
+        }
+        if (modifiers.alt && key != TerminalKey.ESCAPE) {
+            _outgoingBytes.tryEmit(byteArrayOf(0x1B) + seq)
+        } else {
+            _outgoingBytes.tryEmit(seq)
+        }
     }
 
     override fun resize(dimensions: TerminalDimensions) {
-        termlib.resize(dimensions.rows, dimensions.columns)
+        bridge.resize(dimensions.columns, dimensions.rows)
     }
 
     override fun close() {
-        termlib.close()
-    }
-
-    private fun TerminalModifiers.toVTermMask(): Int {
-        var mask = 0
-        if (shift) mask = mask or MOD_SHIFT
-        if (alt) mask = mask or MOD_ALT
-        if (ctrl) mask = mask or MOD_CTRL
-        return mask
-    }
-
-    private fun TerminalKey.toVTermKey(): Int = when (this) {
-        TerminalKey.ESCAPE -> VTermKey.ESCAPE
-        TerminalKey.TAB -> VTermKey.TAB
-        TerminalKey.ENTER -> VTermKey.ENTER
-        TerminalKey.BACKSPACE -> VTermKey.BACKSPACE
-        TerminalKey.DELETE -> VTermKey.DEL
-        TerminalKey.ARROW_UP -> VTermKey.UP
-        TerminalKey.ARROW_DOWN -> VTermKey.DOWN
-        TerminalKey.ARROW_LEFT -> VTermKey.LEFT
-        TerminalKey.ARROW_RIGHT -> VTermKey.RIGHT
-        TerminalKey.HOME -> VTermKey.HOME
-        TerminalKey.END -> VTermKey.END
-        TerminalKey.PAGE_UP -> VTermKey.PAGEUP
-        TerminalKey.PAGE_DOWN -> VTermKey.PAGEDOWN
+        onTextChangedCallback = null
+        onCopyToClipboardCallback = null
+        onPasteFromClipboardCallback = null
+        bridge.close()
     }
 
     private companion object {
-        const val MOD_SHIFT = 1
-        const val MOD_ALT = 2
-        const val MOD_CTRL = 4
         const val MAX_SEARCH_BUFFER_CHARS = 65_536
         val urlRegex = Regex("""https?://[^\s<>"'`]+""")
     }

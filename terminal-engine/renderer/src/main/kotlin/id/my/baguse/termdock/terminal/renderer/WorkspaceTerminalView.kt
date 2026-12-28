@@ -1,18 +1,33 @@
 package id.my.baguse.termdock.terminal.renderer
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.graphics.Typeface
+import android.util.TypedValue
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.key
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.sp
-import org.connectbot.terminal.Terminal
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.viewinterop.AndroidView
+import com.termux.terminal.TerminalSession
+import com.termux.view.TerminalView
+import com.termux.view.TerminalViewClient
 
 /**
- * Jetpack Compose terminal surface backed by [TermlibTerminalAdapter] (libvterm).
+ * Jetpack Compose terminal surface backed by Termux's [TerminalView].
  */
 @Composable
 fun WorkspaceTerminalView(
@@ -27,26 +42,123 @@ fun WorkspaceTerminalView(
     showSoftKeyboard: Boolean = true,
     onTerminalTap: () -> Unit = {},
 ) {
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isConnected) {
-        if (isConnected) {
-            runCatching { focusRequester.requestFocus() }
+    val latestOnTap by rememberUpdatedState(onTerminalTap)
+    var pinchScale by remember { mutableFloatStateOf(1f) }
+    var terminalViewRef by remember { mutableStateOf<TerminalView?>(null) }
+
+    val bgArgb = backgroundColor.toArgb()
+    val fgArgb = foregroundColor.toArgb()
+
+    DisposableEffect(adapter, terminalViewRef) {
+        val view = terminalViewRef
+        adapter.onTextChangedCallback = {
+            view?.onScreenUpdated()
+        }
+        adapter.onCopyToClipboardCallback = { text ->
+            view?.context?.getSystemService(ClipboardManager::class.java)
+                ?.setPrimaryClip(ClipData.newPlainText("Termdock", text))
+        }
+        adapter.onPasteFromClipboardCallback = {
+            val clip = view?.context?.getSystemService(ClipboardManager::class.java)
+                ?.primaryClip
+                ?.getItemAt(0)
+                ?.coerceToText(view.context)
+                ?.toString()
+            if (!clip.isNullOrEmpty()) {
+                adapter.sendText(clip)
+            }
+        }
+        onDispose {
+            adapter.onTextChangedCallback = null
+            adapter.onCopyToClipboardCallback = null
+            adapter.onPasteFromClipboardCallback = null
         }
     }
-    key(fontSizeSp, backgroundColor, foregroundColor) {
-        Terminal(
-            terminalEmulator = adapter.termlib,
-            modifier = modifier.fillMaxSize(),
-            initialFontSize = fontSizeSp.sp,
-            backgroundColor = backgroundColor,
-            foregroundColor = foregroundColor,
-            keyboardEnabled = keyboardEnabled,
-            showSoftKeyboard = showSoftKeyboard,
-            focusRequester = focusRequester,
-            onTerminalTap = {
-                runCatching { focusRequester.requestFocus() }
-                onTerminalTap()
-            },
-        )
+
+    LaunchedEffect(isConnected, terminalViewRef) {
+        if (isConnected) {
+            terminalViewRef?.requestFocus()
+        }
     }
+
+    AndroidView(
+        modifier = modifier.fillMaxSize(),
+        factory = { ctx ->
+            val view = TerminalView(ctx, null).apply {
+                isFocusable = true
+                isFocusableInTouchMode = true
+                setTypeface(Typeface.MONOSPACE)
+                setBackgroundColor(bgArgb)
+                val px = spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f))
+                setTextSize(px)
+                setTerminalViewClient(
+                    object : TerminalViewClient {
+                        override fun onScale(scale: Float): Float {
+                            pinchScale = (pinchScale * scale).coerceIn(0.6f, 2.5f)
+                            setTextSize(spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
+                            return 1f
+                        }
+
+                        override fun onSingleTapUp(e: MotionEvent?) {
+                            latestOnTap()
+                            if (keyboardEnabled) {
+                                requestFocus()
+                                if (showSoftKeyboard) {
+                                    ctx.getSystemService(InputMethodManager::class.java)
+                                        ?.showSoftInput(this@apply, 0)
+                                }
+                            }
+                        }
+
+                        override fun shouldBackButtonBeMappedToEscape(): Boolean = false
+                        override fun shouldEnforceCharBasedInput(): Boolean = true
+                        override fun shouldUseCtrlSpaceWorkaround(): Boolean = false
+                        override fun isTerminalViewSelected(): Boolean = true
+                        override fun copyModeChanged(copyMode: Boolean) = Unit
+                        override fun onKeyDown(keyCode: Int, e: KeyEvent?, session: TerminalSession?): Boolean = false
+                        override fun onKeyUp(keyCode: Int, e: KeyEvent?): Boolean = false
+                        override fun onLongPress(event: MotionEvent?): Boolean = false
+                        override fun readControlKey(): Boolean = false
+                        override fun readAltKey(): Boolean = false
+                        override fun readShiftKey(): Boolean = false
+                        override fun readFnKey(): Boolean = false
+                        override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession?): Boolean = false
+                        override fun onEmulatorSet() {
+                            adapter.applyColors(bgArgb, fgArgb)
+                            adapter.notifyDimensionsFromEmulator()
+                        }
+
+                        override fun logError(tag: String?, message: String?) = Unit
+                        override fun logWarn(tag: String?, message: String?) = Unit
+                        override fun logInfo(tag: String?, message: String?) = Unit
+                        override fun logDebug(tag: String?, message: String?) = Unit
+                        override fun logVerbose(tag: String?, message: String?) = Unit
+                        override fun logStackTraceWithMessage(tag: String?, message: String?, e: Exception?) = Unit
+                        override fun logStackTrace(tag: String?, e: Exception?) = Unit
+                    },
+                )
+                addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                    adapter.notifyDimensionsFromEmulator()
+                }
+                attachSession(adapter.session)
+            }
+            terminalViewRef = view
+            view
+        },
+        update = { view ->
+            terminalViewRef = view
+            if (view.currentSession !== adapter.session) {
+                view.attachSession(adapter.session)
+            }
+            view.setBackgroundColor(bgArgb)
+            adapter.applyColors(bgArgb, fgArgb)
+            view.setTextSize(spToPx(view.context, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
+            view.onScreenUpdated()
+        },
+    )
 }
+
+private fun spToPx(context: Context, sp: Float): Int =
+    TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, sp, context.resources.displayMetrics)
+        .toInt()
+        .coerceAtLeast(12)
