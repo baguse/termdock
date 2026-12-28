@@ -47,6 +47,18 @@ jobs:
           VERSION="${GITHUB_REF_NAME#v}"
           echo "RELEASE_VERSION=$VERSION" >> "$GITHUB_ENV"
 
+      - name: Download Bundled cloudflared Binaries
+        run: |
+          mkdir -p integrations/cloudflared/src/main/jniLibs/arm64-v8a
+          mkdir -p integrations/cloudflared/src/main/jniLibs/x86_64
+          curl -fSL -o integrations/cloudflared/src/main/jniLibs/arm64-v8a/libcloudflared.so \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-arm64
+          curl -fSL -o integrations/cloudflared/src/main/jniLibs/x86_64/libcloudflared.so \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod 755 integrations/cloudflared/src/main/jniLibs/arm64-v8a/libcloudflared.so \
+                    integrations/cloudflared/src/main/jniLibs/x86_64/libcloudflared.so
+          ls -lh integrations/cloudflared/src/main/jniLibs/*/libcloudflared.so
+
       - name: Run Unit Tests & Build R8 ABI-Split + Universal Release APKs
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
