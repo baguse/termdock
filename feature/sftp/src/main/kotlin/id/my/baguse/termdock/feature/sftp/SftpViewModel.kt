@@ -7,6 +7,7 @@ import android.provider.OpenableColumns
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.baguse.termdock.core.common.AppDispatchers
+import id.my.baguse.termdock.domain.connection.ServerRepository
 import id.my.baguse.termdock.ssh.api.RemoteFileEntry
 import id.my.baguse.termdock.ssh.api.SftpChannel
 import id.my.baguse.termdock.ssh.api.SshSessionManager
@@ -38,6 +39,12 @@ enum class TransferStatus {
     CANCELLED,
 }
 
+enum class SftpSortField(val label: String) {
+    NAME("Name"),
+    SIZE("Size"),
+    MODIFIED("Date"),
+}
+
 data class SftpTransferItem(
     val id: String,
     val direction: TransferDirection,
@@ -55,6 +62,7 @@ data class LocalFileItem(
     val name: String,
     val isDirectory: Boolean,
     val sizeBytes: Long,
+    val modifiedAtEpochSec: Long = file.lastModified() / 1000L,
 )
 
 data class RemoteEditorState(
@@ -70,6 +78,7 @@ data class RemoteEditorState(
 
 data class SftpUiState(
     val availableSessions: List<SshSessionSnapshot> = emptyList(),
+    val sessionLabels: Map<String, String> = emptyMap(),
     val activeSessionId: String? = null,
     val isLoadingRemote: Boolean = false,
     val remotePath: String = ".",
@@ -78,12 +87,17 @@ data class SftpUiState(
     val localEntries: List<LocalFileItem> = emptyList(),
     val transfers: List<SftpTransferItem> = emptyList(),
     val editor: RemoteEditorState? = null,
+    val filterQuery: String = "",
+    val showHidden: Boolean = false,
+    val sortField: SftpSortField = SftpSortField.NAME,
+    val sortAscending: Boolean = true,
     val errorMessage: String? = null,
 )
 
 class SftpViewModel(
     context: Context,
     private val sessionManager: SshSessionManager,
+    private val serverRepository: ServerRepository,
     private val dispatchers: AppDispatchers,
 ) : ViewModel() {
 
@@ -94,14 +108,35 @@ class SftpViewModel(
     private var sftpChannel: SftpChannel? = null
     private val transferJobs = ConcurrentHashMap<String, Job>()
     private val pendingUploads = mutableListOf<LocalFileItem>()
+    private var rawRemoteEntries: List<RemoteFileEntry> = emptyList()
+    private var rawLocalEntries: List<LocalFileItem> = emptyList()
 
     init {
         refreshLocalDirectory(initialLocalDir)
         viewModelScope.launch {
+            serverRepository.observeServers().collect { servers ->
+                val labels = servers.associate { it.id to it.name }
+                _uiState.update { it.copy(sessionLabels = labels) }
+            }
+        }
+        viewModelScope.launch {
             sessionManager.observeSessions().collect { sessions ->
                 _uiState.update { it.copy(availableSessions = sessions) }
                 val current = _uiState.value.activeSessionId
-                if (current == null && sessions.isNotEmpty()) {
+                val stillAlive = current != null && sessions.any { it.sessionId == current }
+                if (!stillAlive && current != null) {
+                    runCatching { sftpChannel?.close() }
+                    sftpChannel = null
+                    rawRemoteEntries = emptyList()
+                    _uiState.update {
+                        it.copy(
+                            activeSessionId = null,
+                            remoteEntries = emptyList(),
+                            remotePath = ".",
+                        )
+                    }
+                }
+                if ((current == null || !stillAlive) && sessions.isNotEmpty()) {
                     attachSession(sessions.first().sessionId)
                 }
             }
@@ -131,6 +166,27 @@ class SftpViewModel(
         }
     }
 
+    fun setFilterQuery(query: String) {
+        _uiState.update { it.copy(filterQuery = query) }
+        recomputeVisibleEntries()
+    }
+
+    fun toggleShowHidden() {
+        _uiState.update { it.copy(showHidden = !it.showHidden) }
+        recomputeVisibleEntries()
+    }
+
+    fun setSortField(field: SftpSortField) {
+        _uiState.update { state ->
+            if (state.sortField == field) {
+                state.copy(sortAscending = !state.sortAscending)
+            } else {
+                state.copy(sortField = field, sortAscending = true)
+            }
+        }
+        recomputeVisibleEntries()
+    }
+
     fun navigateLocal(dir: File) {
         if (dir.isDirectory) refreshLocalDirectory(dir)
     }
@@ -142,8 +198,12 @@ class SftpViewModel(
 
     fun navigateRemote(path: String) {
         val channel = sftpChannel ?: return
-        viewModelScope.launch { loadRemoteDirectory(channel, path) }
+        val trimmed = path.trim()
+        if (trimmed.isEmpty()) return
+        viewModelScope.launch { loadRemoteDirectory(channel, trimmed) }
     }
+
+    fun navigateRemoteHome() = navigateRemote(".")
 
     fun navigateRemoteUp() {
         val current = _uiState.value.remotePath
@@ -169,6 +229,32 @@ class SftpViewModel(
                 loadRemoteDirectory(channel, _uiState.value.remotePath)
             }.onFailure { e ->
                 _uiState.update { it.copy(errorMessage = e.message ?: "Failed to create directory") }
+            }
+        }
+    }
+
+    fun createRemoteFile(name: String) {
+        val channel = sftpChannel ?: return
+        val trimmed = name.trim()
+        if (trimmed.isEmpty() || trimmed.contains('/')) return
+        val target = joinRemotePath(_uiState.value.remotePath, trimmed)
+        viewModelScope.launch {
+            runCatching {
+                channel.uploadFile(ByteArray(0).inputStream(), target, 0L)
+                loadRemoteDirectory(channel, _uiState.value.remotePath)
+                _uiState.update {
+                    it.copy(
+                        editor = RemoteEditorState(
+                            remotePath = target,
+                            fileName = trimmed,
+                            content = "",
+                            originalModifiedAtEpochSec = System.currentTimeMillis() / 1000L,
+                            originalSizeBytes = 0L,
+                        ),
+                    )
+                }
+            }.onFailure { e ->
+                _uiState.update { it.copy(errorMessage = e.message ?: "Failed to create file") }
             }
         }
     }
@@ -201,6 +287,35 @@ class SftpViewModel(
         }
     }
 
+    fun batchDeleteRemote(entries: List<RemoteFileEntry>) {
+        val channel = sftpChannel ?: return
+        if (entries.isEmpty()) return
+        viewModelScope.launch {
+            entries.forEach { entry ->
+                runCatching { channel.delete(entry.path, entry.isDirectory) }
+                    .onFailure { e ->
+                        _uiState.update { it.copy(errorMessage = e.message ?: "Failed to delete ${entry.name}") }
+                    }
+            }
+            loadRemoteDirectory(channel, _uiState.value.remotePath)
+        }
+    }
+
+    fun deleteLocal(item: LocalFileItem) {
+        viewModelScope.launch(dispatchers.io) {
+            runCatching { item.file.deleteRecursively() }
+            refreshLocalDirectory(File(_uiState.value.localPath))
+        }
+    }
+
+    fun batchDeleteLocal(items: List<LocalFileItem>) {
+        if (items.isEmpty()) return
+        viewModelScope.launch(dispatchers.io) {
+            items.forEach { runCatching { it.file.deleteRecursively() } }
+            refreshLocalDirectory(File(_uiState.value.localPath))
+        }
+    }
+
     fun chmodRemote(entry: RemoteFileEntry, octalText: String) {
         val channel = sftpChannel ?: return
         val perms = octalText.trim().toIntOrNull(radix = 8) ?: return
@@ -222,7 +337,7 @@ class SftpViewModel(
             _uiState.update { it.copy(errorMessage = "Unsafe remote filename rejected: ${entry.name}") }
             return
         }
-        val localTarget = File(localDir, safeName)
+        val localTarget = resolveUniqueLocalFile(localDir, safeName)
         val dirCanonical = localDir.canonicalPath
         val targetCanonical = localTarget.canonicalPath
         if (!targetCanonical.startsWith("$dirCanonical${File.separator}")) {
@@ -232,13 +347,17 @@ class SftpViewModel(
         val item = SftpTransferItem(
             id = UUID.randomUUID().toString(),
             direction = TransferDirection.DOWNLOAD,
-            fileName = safeName,
+            fileName = localTarget.name,
             localPath = localTarget.absolutePath,
             remotePath = entry.path,
             totalBytes = entry.sizeBytes,
         )
         _uiState.update { it.copy(transfers = listOf(item) + it.transfers) }
         executeTransfer(item)
+    }
+
+    fun batchDownload(entries: List<RemoteFileEntry>) {
+        entries.filter { !it.isDirectory }.forEach { enqueueDownload(it) }
     }
 
     fun enqueueUpload(localItem: LocalFileItem) {
@@ -254,6 +373,10 @@ class SftpViewModel(
         )
         _uiState.update { it.copy(transfers = listOf(item) + it.transfers) }
         executeTransfer(item)
+    }
+
+    fun batchUpload(items: List<LocalFileItem>) {
+        items.filter { !it.isDirectory }.forEach { enqueueUpload(it) }
     }
 
     fun enqueueUploadUri(uri: Uri, contentResolver: ContentResolver) {
@@ -321,6 +444,16 @@ class SftpViewModel(
         )
         updateTransfer(transferId) { reset }
         executeTransfer(reset)
+    }
+
+    fun clearCompletedTransfers() {
+        _uiState.update { state ->
+            state.copy(
+                transfers = state.transfers.filter {
+                    it.status == TransferStatus.IN_PROGRESS || it.status == TransferStatus.QUEUED
+                },
+            )
+        }
     }
 
     fun openRemoteEditor(entry: RemoteFileEntry) {
@@ -460,13 +593,9 @@ class SftpViewModel(
         runCatching {
             val resolved = channel.canonicalPath(path)
             val entries = channel.listDirectory(resolved)
-            _uiState.update {
-                it.copy(
-                    isLoadingRemote = false,
-                    remotePath = resolved,
-                    remoteEntries = entries,
-                )
-            }
+            rawRemoteEntries = entries
+            _uiState.update { it.copy(isLoadingRemote = false, remotePath = resolved) }
+            recomputeVisibleEntries()
         }.onFailure { e ->
             _uiState.update {
                 it.copy(isLoadingRemote = false, errorMessage = e.message ?: "Failed to list directory")
@@ -483,16 +612,51 @@ class SftpViewModel(
                         name = file.name,
                         isDirectory = file.isDirectory,
                         sizeBytes = if (file.isDirectory) 0L else file.length(),
+                        modifiedAtEpochSec = file.lastModified() / 1000L,
                     )
                 }
-                ?.sortedWith(compareByDescending<LocalFileItem> { it.isDirectory }.thenBy { it.name.lowercase() })
                 .orEmpty()
+            rawLocalEntries = entries
             withContext(dispatchers.main) {
-                _uiState.update {
-                    it.copy(localPath = dir.absolutePath, localEntries = entries)
-                }
+                _uiState.update { it.copy(localPath = dir.absolutePath) }
+                recomputeVisibleEntries()
             }
         }
+    }
+
+    private fun recomputeVisibleEntries() {
+        val state = _uiState.value
+        val query = state.filterQuery.trim()
+        val showHidden = state.showHidden
+        val asc = state.sortAscending
+
+        val remoteComparator = when (state.sortField) {
+            SftpSortField.NAME -> compareBy<RemoteFileEntry> { it.name.lowercase() }
+            SftpSortField.SIZE -> compareBy<RemoteFileEntry> { it.sizeBytes }.thenBy { it.name.lowercase() }
+            SftpSortField.MODIFIED -> compareBy<RemoteFileEntry> { it.modifiedAtEpochSec }.thenBy { it.name.lowercase() }
+        }.let { if (asc) it else it.reversed() }
+
+        val localComparator = when (state.sortField) {
+            SftpSortField.NAME -> compareBy<LocalFileItem> { it.name.lowercase() }
+            SftpSortField.SIZE -> compareBy<LocalFileItem> { it.sizeBytes }.thenBy { it.name.lowercase() }
+            SftpSortField.MODIFIED -> compareBy<LocalFileItem> { it.modifiedAtEpochSec }.thenBy { it.name.lowercase() }
+        }.let { if (asc) it else it.reversed() }
+
+        val filteredRemote = rawRemoteEntries
+            .asSequence()
+            .filter { showHidden || !it.name.startsWith(".") }
+            .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
+            .sortedWith(compareByDescending<RemoteFileEntry> { it.isDirectory }.then(remoteComparator))
+            .toList()
+
+        val filteredLocal = rawLocalEntries
+            .asSequence()
+            .filter { showHidden || !it.name.startsWith(".") }
+            .filter { query.isEmpty() || it.name.contains(query, ignoreCase = true) }
+            .sortedWith(compareByDescending<LocalFileItem> { it.isDirectory }.then(localComparator))
+            .toList()
+
+        _uiState.update { it.copy(remoteEntries = filteredRemote, localEntries = filteredLocal) }
     }
 
     private fun joinRemotePath(base: String, child: String): String =

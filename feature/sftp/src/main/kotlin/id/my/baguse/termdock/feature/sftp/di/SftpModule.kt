@@ -6,5 +6,5 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val sftpFeatureModule = module {
-    viewModel { SftpViewModel(androidContext(), get(), get()) }
+    viewModel { SftpViewModel(androidContext(), get(), get(), get()) }
 }

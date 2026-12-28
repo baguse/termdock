@@ -24,6 +24,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:design-system"))
+    implementation(project(":domain:connection"))
     implementation(project(":ssh:api"))
 
     implementation(libs.kotlinx.coroutines.core)

@@ -1,5 +1,6 @@
 package id.my.baguse.termdock.feature.sftp.ui
 
+import android.content.ClipData
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -15,12 +16,20 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.CheckBox
+import androidx.compose.material.icons.rounded.CheckBoxOutlineBlank
+import androidx.compose.material.icons.rounded.Description
+import androidx.compose.material.icons.rounded.Folder
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -33,19 +42,25 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.ClipEntry
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import id.my.baguse.termdock.feature.sftp.LocalFileItem
 import id.my.baguse.termdock.feature.sftp.RemoteEditorState
+import id.my.baguse.termdock.feature.sftp.SftpSortField
 import id.my.baguse.termdock.feature.sftp.SftpTransferItem
 import id.my.baguse.termdock.feature.sftp.SftpViewModel
 import id.my.baguse.termdock.feature.sftp.TransferDirection
 import id.my.baguse.termdock.feature.sftp.TransferStatus
 import id.my.baguse.termdock.ssh.api.RemoteFileEntry
+import kotlinx.coroutines.launch
+import java.io.File
 
 @Composable
 fun SftpScreen(
@@ -54,6 +69,9 @@ fun SftpScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val context = LocalContext.current
+    val clipboard = LocalClipboard.current
+    val scope = rememberCoroutineScope()
+
     val uploadPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
@@ -61,9 +79,31 @@ fun SftpScreen(
             viewModel.enqueueUploadUri(uri, context.contentResolver)
         }
     }
+
+    var exportLocalTarget by remember { mutableStateOf<File?>(null) }
+    val exportLocalLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*"),
+    ) { uri ->
+        val src = exportLocalTarget
+        exportLocalTarget = null
+        if (uri != null && src != null && src.exists()) {
+            runCatching {
+                context.contentResolver.openOutputStream(uri)?.use { out ->
+                    src.inputStream().use { input -> input.copyTo(out) }
+                }
+            }
+        }
+    }
+
     var showMkdirDialog by remember { mutableStateOf(false) }
+    var showNewFileDialog by remember { mutableStateOf(false) }
+    var showGoToPathDialog by remember { mutableStateOf(false) }
+    var showFilterBar by remember { mutableStateOf(false) }
     var renameTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
     var chmodTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
+    var deleteRemoteTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
+    var deleteBatchRemoteTargets by remember { mutableStateOf<List<RemoteFileEntry>>(emptyList()) }
+    var deleteLocalTarget by remember { mutableStateOf<LocalFileItem?>(null) }
 
     if (showMkdirDialog) {
         SingleInputDialog(
@@ -75,6 +115,32 @@ fun SftpScreen(
                 showMkdirDialog = false
             },
             onDismiss = { showMkdirDialog = false },
+        )
+    }
+
+    if (showNewFileDialog) {
+        SingleInputDialog(
+            title = "Create Remote File",
+            label = "File name (e.g. .env, notes.txt)",
+            initialValue = "",
+            onConfirm = {
+                viewModel.createRemoteFile(it)
+                showNewFileDialog = false
+            },
+            onDismiss = { showNewFileDialog = false },
+        )
+    }
+
+    if (showGoToPathDialog) {
+        SingleInputDialog(
+            title = "Go to Remote Path",
+            label = "Remote path (e.g. /var/log or ~)",
+            initialValue = state.remotePath,
+            onConfirm = {
+                viewModel.navigateRemote(it)
+                showGoToPathDialog = false
+            },
+            onDismiss = { showGoToPathDialog = false },
         )
     }
 
@@ -104,6 +170,42 @@ fun SftpScreen(
         )
     }
 
+    deleteRemoteTarget?.let { target ->
+        ConfirmDeleteDialog(
+            title = "Delete Remote ${if (target.isDirectory) "Directory" else "File"}?",
+            message = "Permanently delete ${target.path}?",
+            onConfirm = {
+                viewModel.deleteRemote(target)
+                deleteRemoteTarget = null
+            },
+            onDismiss = { deleteRemoteTarget = null },
+        )
+    }
+
+    if (deleteBatchRemoteTargets.isNotEmpty()) {
+        ConfirmDeleteDialog(
+            title = "Delete ${deleteBatchRemoteTargets.size} Remote Item(s)?",
+            message = "This will permanently delete the selected files/directories on the server.",
+            onConfirm = {
+                viewModel.batchDeleteRemote(deleteBatchRemoteTargets)
+                deleteBatchRemoteTargets = emptyList()
+            },
+            onDismiss = { deleteBatchRemoteTargets = emptyList() },
+        )
+    }
+
+    deleteLocalTarget?.let { target ->
+        ConfirmDeleteDialog(
+            title = "Delete Local File?",
+            message = "Delete ${target.name} from local workspace?",
+            onConfirm = {
+                viewModel.deleteLocal(target)
+                deleteLocalTarget = null
+            },
+            onDismiss = { deleteLocalTarget = null },
+        )
+    }
+
     state.editor?.let { editor ->
         RemoteFileEditorDialog(
             editor = editor,
@@ -128,7 +230,7 @@ fun SftpScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = "SFTP Dual-Pane",
+                    text = "SFTP",
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -136,14 +238,68 @@ fun SftpScreen(
                 )
                 Row(
                     modifier = Modifier.horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
                     if (state.activeSessionId != null) {
                         SmallActionChip("Upload") { uploadPicker.launch(arrayOf("*/*")) }
+                        SmallActionChip("+ File") { showNewFileDialog = true }
                         SmallActionChip("Mkdir") { showMkdirDialog = true }
-                        SmallActionChip("Refresh", viewModel::refreshRemote)
+                        SmallActionChip("Filter", active = showFilterBar) { showFilterBar = !showFilterBar }
+                        SmallActionChip("Refresh", onClick = viewModel::refreshRemote)
                     }
-                    SmallActionChip("Workspace", onBackToWorkspace)
+                    SmallActionChip("Workspace", onClick = onBackToWorkspace)
+                }
+            }
+
+            if (state.availableSessions.size > 1) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 12.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    state.availableSessions.forEach { session ->
+                        val label = state.sessionLabels[session.profileId] ?: "Session ${session.sessionId.take(4)}"
+                        SmallActionChip(
+                            label = label,
+                            active = session.sessionId == state.activeSessionId,
+                        ) { viewModel.attachSession(session.sessionId) }
+                    }
+                }
+            }
+
+            if (showFilterBar) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    OutlinedTextField(
+                        value = state.filterQuery,
+                        onValueChange = viewModel::setFilterQuery,
+                        label = { Text("Filter files by name") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        SftpSortField.entries.forEach { field ->
+                            val selected = state.sortField == field
+                            val arrow = if (selected) (if (state.sortAscending) " ↑" else " ↓") else ""
+                            SmallActionChip("${field.label}$arrow", active = selected) {
+                                viewModel.setSortField(field)
+                            }
+                        }
+                        SmallActionChip("Hidden (.)", active = state.showHidden) {
+                            viewModel.toggleShowHidden()
+                        }
+                    }
                 }
             }
 
@@ -179,6 +335,11 @@ fun SftpScreen(
                 }
             } else {
                 var activeMobilePane by remember { mutableStateOf("remote") }
+                val copyPath: (String) -> Unit = { path ->
+                    scope.launch {
+                        clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Remote Path", path)))
+                    }
+                }
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -192,6 +353,13 @@ fun SftpScreen(
                                 onUp = viewModel::navigateLocalUp,
                                 onOpenDir = { viewModel.navigateLocal(it.file) },
                                 onUpload = viewModel::enqueueUpload,
+                                onBatchUpload = viewModel::batchUpload,
+                                onExport = {
+                                    exportLocalTarget = it.file
+                                    exportLocalLauncher.launch(it.name)
+                                },
+                                onDelete = { deleteLocalTarget = it },
+                                onBatchDelete = viewModel::batchDeleteLocal,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -203,12 +371,17 @@ fun SftpScreen(
                                 entries = state.remoteEntries,
                                 isLoading = state.isLoadingRemote,
                                 onUp = viewModel::navigateRemoteUp,
+                                onHome = viewModel::navigateRemoteHome,
+                                onPathClick = { showGoToPathDialog = true },
                                 onOpenDir = { viewModel.navigateRemote(it.path) },
                                 onDownload = viewModel::enqueueDownload,
+                                onBatchDownload = viewModel::batchDownload,
                                 onEdit = viewModel::openRemoteEditor,
+                                onCopyPath = copyPath,
                                 onRename = { renameTarget = it },
                                 onChmod = { chmodTarget = it },
-                                onDelete = viewModel::deleteRemote,
+                                onDelete = { deleteRemoteTarget = it },
+                                onBatchDelete = { deleteBatchRemoteTargets = it },
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -259,12 +432,17 @@ fun SftpScreen(
                                     entries = state.remoteEntries,
                                     isLoading = state.isLoadingRemote,
                                     onUp = viewModel::navigateRemoteUp,
+                                    onHome = viewModel::navigateRemoteHome,
+                                    onPathClick = { showGoToPathDialog = true },
                                     onOpenDir = { viewModel.navigateRemote(it.path) },
                                     onDownload = viewModel::enqueueDownload,
+                                    onBatchDownload = viewModel::batchDownload,
                                     onEdit = viewModel::openRemoteEditor,
+                                    onCopyPath = copyPath,
                                     onRename = { renameTarget = it },
                                     onChmod = { chmodTarget = it },
-                                    onDelete = viewModel::deleteRemote,
+                                    onDelete = { deleteRemoteTarget = it },
+                                    onBatchDelete = { deleteBatchRemoteTargets = it },
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             } else {
@@ -274,6 +452,13 @@ fun SftpScreen(
                                     onUp = viewModel::navigateLocalUp,
                                     onOpenDir = { viewModel.navigateLocal(it.file) },
                                     onUpload = viewModel::enqueueUpload,
+                                    onBatchUpload = viewModel::batchUpload,
+                                    onExport = {
+                                        exportLocalTarget = it.file
+                                        exportLocalLauncher.launch(it.name)
+                                    },
+                                    onDelete = { deleteLocalTarget = it },
+                                    onBatchDelete = viewModel::batchDeleteLocal,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -287,6 +472,7 @@ fun SftpScreen(
                     transfers = state.transfers,
                     onCancel = viewModel::cancelTransfer,
                     onRetry = viewModel::retryTransfer,
+                    onClearDone = viewModel::clearCompletedTransfers,
                 )
             }
         }
@@ -300,30 +486,147 @@ private fun LocalPane(
     onUp: () -> Unit,
     onOpenDir: (LocalFileItem) -> Unit,
     onUpload: (LocalFileItem) -> Unit,
+    onBatchUpload: (List<LocalFileItem>) -> Unit,
+    onExport: (LocalFileItem) -> Unit,
+    onDelete: (LocalFileItem) -> Unit,
+    onBatchDelete: (List<LocalFileItem>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var actionTarget by remember { mutableStateOf<LocalFileItem?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
+
+    actionTarget?.let { item ->
+        AlertDialog(
+            onDismissRequest = { actionTarget = null },
+            title = { Text(item.name) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = if (item.isDirectory) "Directory" else formatBytes(item.sizeBytes),
+                        style = MaterialTheme.typography.labelMedium,
+                    )
+                    if (!item.isDirectory) {
+                        Button(
+                            onClick = {
+                                onUpload(item)
+                                actionTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Upload →") }
+                        Button(
+                            onClick = {
+                                onExport(item)
+                                actionTarget = null
+                            },
+                            modifier = Modifier.fillMaxWidth(),
+                        ) { Text("Save to Device") }
+                    }
+                    Button(
+                        onClick = {
+                            onDelete(item)
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Delete") }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { actionTarget = null }) { Text("Close") }
+            },
+        )
+    }
+
     Column(modifier = modifier) {
-        PaneHeader(title = "Local: $path", onUp = onUp)
+        PaneHeader(
+            title = "Local: $path",
+            onUp = onUp,
+            selectionMode = selectionMode,
+            onToggleSelection = {
+                selectionMode = !selectionMode
+                if (!selectionMode) selectedPaths = emptySet()
+            },
+        )
+        if (selectionMode && selectedPaths.isNotEmpty()) {
+            val selectedItems = entries.filter { it.file.absolutePath in selectedPaths }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${selectedItems.size} selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                SmallActionChip("Upload") {
+                    onBatchUpload(selectedItems)
+                    selectionMode = false
+                    selectedPaths = emptySet()
+                }
+                SmallActionChip("Delete") {
+                    onBatchDelete(selectedItems)
+                    selectionMode = false
+                    selectedPaths = emptySet()
+                }
+            }
+        }
         LazyColumn(modifier = Modifier.fillMaxSize()) {
             items(entries, key = { it.file.absolutePath }) { item ->
+                val isSelected = item.file.absolutePath in selectedPaths
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clickable {
-                            if (item.isDirectory) onOpenDir(item)
+                            if (selectionMode) {
+                                selectedPaths = if (isSelected) {
+                                    selectedPaths - item.file.absolutePath
+                                } else {
+                                    selectedPaths + item.file.absolutePath
+                                }
+                            } else if (item.isDirectory) {
+                                onOpenDir(item)
+                            } else {
+                                actionTarget = item
+                            }
                         }
                         .padding(horizontal = 8.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(
-                        text = if (item.isDirectory) "${item.name}/" else item.name,
-                        style = MaterialTheme.typography.bodyMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    if (!item.isDirectory) {
+                    if (selectionMode) {
+                        Icon(
+                            imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    } else {
+                        Icon(
+                            imageVector = if (item.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
+                            contentDescription = null,
+                            tint = if (item.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = item.name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (!item.isDirectory) {
+                            Text(
+                                text = formatBytes(item.sizeBytes),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    if (!selectionMode && !item.isDirectory) {
                         SmallActionChip("Up →") { onUpload(item) }
                     }
                 }
@@ -338,15 +641,22 @@ private fun RemotePane(
     entries: List<RemoteFileEntry>,
     isLoading: Boolean,
     onUp: () -> Unit,
+    onHome: () -> Unit,
+    onPathClick: () -> Unit,
     onOpenDir: (RemoteFileEntry) -> Unit,
     onDownload: (RemoteFileEntry) -> Unit,
+    onBatchDownload: (List<RemoteFileEntry>) -> Unit,
     onEdit: (RemoteFileEntry) -> Unit,
+    onCopyPath: (String) -> Unit,
     onRename: (RemoteFileEntry) -> Unit,
     onChmod: (RemoteFileEntry) -> Unit,
     onDelete: (RemoteFileEntry) -> Unit,
+    onBatchDelete: (List<RemoteFileEntry>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var actionTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
+    var selectionMode by remember { mutableStateOf(false) }
+    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
 
     actionTarget?.let { entry ->
         AlertDialog(
@@ -355,7 +665,7 @@ private fun RemotePane(
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(
-                        text = "Mode: ${Integer.toOctalString(entry.permissions and 0b111111111)} • ${entry.sizeBytes} B",
+                        text = "Mode: ${Integer.toOctalString(entry.permissions and 0b111111111)} • ${formatBytes(entry.sizeBytes)}",
                         style = MaterialTheme.typography.labelMedium,
                     )
                     if (!entry.isDirectory) {
@@ -374,6 +684,13 @@ private fun RemotePane(
                             modifier = Modifier.fillMaxWidth(),
                         ) { Text("Edit Text File") }
                     }
+                    Button(
+                        onClick = {
+                            onCopyPath(entry.path)
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Copy Path") }
                     Button(
                         onClick = {
                             onRename(entry)
@@ -404,30 +721,98 @@ private fun RemotePane(
     }
 
     Column(modifier = modifier) {
-        PaneHeader(title = "Remote: $path", onUp = onUp)
+        PaneHeader(
+            title = "Remote: $path",
+            onUp = onUp,
+            onHome = onHome,
+            onTitleClick = onPathClick,
+            selectionMode = selectionMode,
+            onToggleSelection = {
+                selectionMode = !selectionMode
+                if (!selectionMode) selectedPaths = emptySet()
+            },
+        )
+        if (selectionMode && selectedPaths.isNotEmpty()) {
+            val selectedItems = entries.filter { it.path in selectedPaths }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(MaterialTheme.colorScheme.secondaryContainer)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "${selectedItems.size} selected",
+                    style = MaterialTheme.typography.labelMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                SmallActionChip("Download") {
+                    onBatchDownload(selectedItems)
+                    selectionMode = false
+                    selectedPaths = emptySet()
+                }
+                SmallActionChip("Delete") {
+                    onBatchDelete(selectedItems)
+                    selectionMode = false
+                    selectedPaths = emptySet()
+                }
+            }
+        }
         if (isLoading) {
             CircularProgressIndicator(modifier = Modifier.padding(16.dp))
         } else {
             LazyColumn(modifier = Modifier.fillMaxSize()) {
                 items(entries, key = { it.path }) { entry ->
+                    val isSelected = entry.path in selectedPaths
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clickable {
-                                if (entry.isDirectory) onOpenDir(entry) else actionTarget = entry
+                                if (selectionMode) {
+                                    selectedPaths = if (isSelected) selectedPaths - entry.path else selectedPaths + entry.path
+                                } else if (entry.isDirectory) {
+                                    onOpenDir(entry)
+                                } else {
+                                    actionTarget = entry
+                                }
                             }
                             .padding(horizontal = 8.dp, vertical = 6.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text(
-                            text = if (entry.isDirectory) "${entry.name}/" else entry.name,
-                            style = MaterialTheme.typography.bodyMedium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        SmallActionChip("•••") { actionTarget = entry }
+                        if (selectionMode) {
+                            Icon(
+                                imageVector = if (isSelected) Icons.Rounded.CheckBox else Icons.Rounded.CheckBoxOutlineBlank,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = if (entry.isDirectory) Icons.Rounded.Folder else Icons.Rounded.Description,
+                                contentDescription = null,
+                                tint = if (entry.isDirectory) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = entry.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val perm = Integer.toOctalString(entry.permissions and 0b111111111)
+                            val meta = if (entry.isDirectory) perm else "${formatBytes(entry.sizeBytes)} · $perm"
+                            Text(
+                                text = meta,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        if (!selectionMode) {
+                            SmallActionChip("•••") { actionTarget = entry }
+                        }
                     }
                 }
             }
@@ -439,13 +824,17 @@ private fun RemotePane(
 private fun PaneHeader(
     title: String,
     onUp: () -> Unit,
+    onHome: (() -> Unit)? = null,
+    onTitleClick: (() -> Unit)? = null,
+    selectionMode: Boolean = false,
+    onToggleSelection: () -> Unit = {},
 ) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .padding(horizontal = 8.dp, vertical = 6.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
@@ -453,9 +842,15 @@ private fun PaneHeader(
             style = MaterialTheme.typography.labelMedium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
+            modifier = Modifier
+                .weight(1f)
+                .let { if (onTitleClick != null) it.clickable(onClick = onTitleClick) else it },
         )
-        SmallActionChip("..", onUp)
+        SmallActionChip("Select", active = selectionMode, onClick = onToggleSelection)
+        if (onHome != null) {
+            SmallActionChip("~", onClick = onHome)
+        }
+        SmallActionChip("..", onClick = onUp)
     }
 }
 
@@ -464,16 +859,27 @@ private fun TransferQueueBar(
     transfers: List<SftpTransferItem>,
     onCancel: (String) -> Unit,
     onRetry: (String) -> Unit,
+    onClearDone: () -> Unit,
 ) {
+    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .heightIn(max = 150.dp)
+            .heightIn(max = 170.dp)
             .background(MaterialTheme.colorScheme.surface)
             .padding(8.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Text("Transfer Queue", style = MaterialTheme.typography.labelMedium)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text("Transfer Queue (${transfers.size})", style = MaterialTheme.typography.labelMedium)
+            if (transfers.any { it.status == TransferStatus.COMPLETED || it.status == TransferStatus.CANCELLED }) {
+                SmallActionChip("Clear Done", onClick = onClearDone)
+            }
+        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(4.dp)) {
             items(transfers, key = { it.id }) { item ->
                 Column(modifier = Modifier.fillMaxWidth()) {
@@ -483,8 +889,13 @@ private fun TransferQueueBar(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         val arrow = if (item.direction == TransferDirection.UPLOAD) "↑" else "↓"
+                        val progressLabel = if (item.totalBytes > 0L) {
+                            "${formatBytes(item.bytesTransferred)} / ${formatBytes(item.totalBytes)}"
+                        } else {
+                            item.status.name
+                        }
                         Text(
-                            text = "$arrow ${item.fileName} (${item.status})",
+                            text = "$arrow ${item.fileName} ($progressLabel)",
                             style = MaterialTheme.typography.labelMedium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -497,6 +908,13 @@ private fun TransferQueueBar(
                                 SmallActionChip("Retry") { onRetry(item.id) }
                             TransferStatus.COMPLETED -> Unit
                         }
+                    }
+                    item.errorMessage?.let { err ->
+                        Text(
+                            text = err,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
                     }
                     if (item.totalBytes > 0L && item.status == TransferStatus.IN_PROGRESS) {
                         LinearProgressIndicator(
@@ -586,19 +1004,50 @@ private fun SingleInputDialog(
 }
 
 @Composable
+private fun ConfirmDeleteDialog(
+    title: String,
+    message: String,
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(title) },
+        text = { Text(message, style = MaterialTheme.typography.bodyMedium) },
+        confirmButton = {
+            Button(onClick = onConfirm) { Text("Delete") }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text("Cancel") }
+        },
+    )
+}
+
+@Composable
 private fun SmallActionChip(
     label: String,
+    active: Boolean = false,
     onClick: () -> Unit,
 ) {
     Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
+        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
         shape = MaterialTheme.shapes.small,
         modifier = Modifier.clickable(onClick = onClick),
     ) {
         Text(
             text = label,
+            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
             style = MaterialTheme.typography.labelMedium,
             modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
         )
     }
+}
+
+private fun formatBytes(bytes: Long): String {
+    if (bytes < 1024L) return "$bytes B"
+    val kb = bytes / 1024.0
+    if (kb < 1024.0) return String.format("%.1f KB", kb)
+    val mb = kb / 1024.0
+    if (mb < 1024.0) return String.format("%.1f MB", mb)
+    return String.format("%.1f GB", mb / 1024.0)
 }
