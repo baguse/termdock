@@ -4,6 +4,7 @@ import id.my.baguse.termdock.core.common.SshError
 import id.my.baguse.termdock.transport.api.SshTransport
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import java.io.InputStream
 import java.io.OutputStream
 
@@ -130,6 +131,14 @@ sealed interface HostKeyVerificationResult {
     data class UnknownHost(val fingerprint: String, val algorithm: String) : HostKeyVerificationResult
 }
 
+data class TrustedHost(
+    val hostname: String,
+    val port: Int,
+    val algorithm: String,
+    val fingerprint: String,
+    val trustedAt: Long,
+)
+
 interface HostKeyVerifier {
     suspend fun verify(
         hostname: String,
@@ -144,4 +153,8 @@ interface HostKeyVerifier {
         algorithm: String,
         fingerprint: String,
     )
+
+    fun observeKnownHosts(): Flow<List<TrustedHost>> = emptyFlow()
+
+    suspend fun removeKnownHost(hostname: String, port: Int) {}
 }

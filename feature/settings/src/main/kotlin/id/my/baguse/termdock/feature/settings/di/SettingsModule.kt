@@ -8,5 +8,5 @@ import org.koin.dsl.module
 
 val settingsFeatureModule = module {
     single { TerminalPreferencesRepository(androidContext()) }
-    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get()) }
+    viewModel { SettingsViewModel(get(), get(), get(), get(), get(), get(), get(), get()) }
 }

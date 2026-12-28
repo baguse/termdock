@@ -552,6 +552,57 @@ fun SettingsScreen(
                         }
                     }
                 }
+
+                item {
+                    HorizontalDivider()
+                    Text("Trusted SSH Hosts (${state.knownHosts.size})", style = MaterialTheme.typography.titleMedium)
+                }
+
+                if (state.knownHosts.isEmpty()) {
+                    item {
+                        Text(
+                            text = "No trusted SSH host fingerprints stored yet.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    items(state.knownHosts, key = { "${it.hostname}:${it.port}" }) { host ->
+                        Surface(
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            shape = MaterialTheme.shapes.small,
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text("${host.hostname}:${host.port}", style = MaterialTheme.typography.bodyMedium)
+                                    Text(
+                                        text = "${host.algorithm} · ${host.fingerprint}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Surface(
+                                    color = MaterialTheme.colorScheme.surface,
+                                    shape = MaterialTheme.shapes.small,
+                                    modifier = Modifier.clickable { viewModel.removeKnownHost(host) },
+                                ) {
+                                    Text(
+                                        text = "Remove",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
         }
     }

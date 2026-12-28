@@ -11,7 +11,9 @@ import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.domain.connection.SshKeyRepository
 import id.my.baguse.termdock.domain.workspace.CommandSnippet
 import id.my.baguse.termdock.domain.workspace.SnippetRepository
+import id.my.baguse.termdock.ssh.api.HostKeyVerifier
 import id.my.baguse.termdock.ssh.api.SshSessionManager
+import id.my.baguse.termdock.ssh.api.TrustedHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -26,6 +28,7 @@ data class SettingsUiState(
     val preferences: AppPreferences = AppPreferences(),
     val keys: List<SshKeyMetadata> = emptyList(),
     val servers: List<SshConnectionProfile> = emptyList(),
+    val knownHosts: List<TrustedHost> = emptyList(),
     val lastGeneratedPublicKey: String? = null,
     val isGeneratingKey: Boolean = false,
     val isPushingKey: Boolean = false,
@@ -38,6 +41,7 @@ class SettingsViewModel(
     private val serverRepository: ServerRepository,
     private val snippetRepository: SnippetRepository,
     private val sshSessionManager: SshSessionManager,
+    private val hostKeyVerifier: HostKeyVerifier,
     private val credentialStore: CredentialStore,
     private val dispatchers: AppDispatchers,
 ) : ViewModel() {
@@ -51,6 +55,7 @@ class SettingsViewModel(
         preferencesRepository.preferences,
         sshKeyRepository.observeKeys(),
         serverRepository.observeServers(),
+        hostKeyVerifier.observeKnownHosts(),
         lastPublicKey,
         generating,
         pushing,
@@ -61,10 +66,11 @@ class SettingsViewModel(
             preferences = values[0] as AppPreferences,
             keys = values[1] as List<SshKeyMetadata>,
             servers = values[2] as List<SshConnectionProfile>,
-            lastGeneratedPublicKey = values[3] as String?,
-            isGeneratingKey = values[4] as Boolean,
-            isPushingKey = values[5] as Boolean,
-            keyActionMessage = values[6] as String?,
+            knownHosts = values[3] as List<TrustedHost>,
+            lastGeneratedPublicKey = values[4] as String?,
+            isGeneratingKey = values[5] as Boolean,
+            isPushingKey = values[6] as Boolean,
+            keyActionMessage = values[7] as String?,
         )
     }.stateIn(
         scope = viewModelScope,
@@ -183,6 +189,13 @@ class SettingsViewModel(
             credentialStore.deleteSecret(key.credentialId)
             key.passphraseCredentialId?.let { credentialStore.deleteSecret(it) }
             sshKeyRepository.deleteKey(key.id)
+        }
+    }
+
+    fun removeKnownHost(host: TrustedHost) {
+        viewModelScope.launch {
+            hostKeyVerifier.removeKnownHost(host.hostname, host.port)
+            actionMessage.value = "Removed trusted host ${host.hostname}:${host.port}."
         }
     }
 

@@ -52,6 +52,9 @@ interface WorkspaceDao {
 
 @Dao
 interface KnownHostDao {
+    @Query("SELECT * FROM known_hosts ORDER BY hostname ASC, port ASC")
+    fun observeKnownHosts(): Flow<List<KnownHostEntity>>
+
     @Query("SELECT * FROM known_hosts WHERE hostname = :hostname AND port = :port")
     suspend fun getKnownHost(hostname: String, port: Int): KnownHostEntity?
 
