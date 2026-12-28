@@ -1847,6 +1847,9 @@ private fun ConnectionLogDialog(
     onClear: () -> Unit,
     onDismiss: () -> Unit,
 ) {
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        ConnectionLogBuffer.sync()
+    }
     val logs by ConnectionLogBuffer.logs.collectAsState()
     val clipboard = LocalClipboard.current
     val clipboardScope = rememberCoroutineScope()

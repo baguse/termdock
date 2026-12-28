@@ -38,6 +38,14 @@ object ConnectionLogBuffer {
                 entries.removeFirst()
             }
             entries.addLast(entry)
+            if (_logs.subscriptionCount.value > 0) {
+                _logs.value = entries.toList()
+            }
+        }
+    }
+
+    fun sync() {
+        synchronized(lock) {
             _logs.value = entries.toList()
         }
     }

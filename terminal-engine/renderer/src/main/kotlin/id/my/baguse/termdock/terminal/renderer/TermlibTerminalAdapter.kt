@@ -14,6 +14,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import org.connectbot.terminal.TerminalEmulatorFactory
 import org.connectbot.terminal.VTermKey
 import org.connectbot.terminal.TerminalEmulator as TermlibEmulator
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CodingErrorAction
 
 /**
  * Wraps ConnectBot's libvterm-backed [TermlibEmulator] behind our [TerminalEmulator] abstraction.
@@ -33,6 +36,10 @@ class TermlibTerminalAdapter(
 
     private val recentTextLock = Any()
     private val recentTextBuffer = StringBuilder()
+    private val utf8Decoder = Charsets.UTF_8.newDecoder()
+        .onMalformedInput(CodingErrorAction.REPLACE)
+        .onUnmappableCharacter(CodingErrorAction.REPLACE)
+    private var pendingUtf8Tail = ByteArray(0)
     private val ansiRegex = Regex("""\u001B\[[0-9;?]*[ -/]*[@-~]""")
 
     internal val termlib: TermlibEmulator = TerminalEmulatorFactory.create(
@@ -40,7 +47,9 @@ class TermlibTerminalAdapter(
         initialCols = initialDimensions.columns,
         onKeyboardInput = { bytes ->
             val emitted = _outgoingBytes.tryEmit(bytes)
-            android.util.Log.d("TermdockIO", "onKeyboardInput len=${bytes.size} emitted=$emitted")
+            if (android.util.Log.isLoggable("TermdockIO", android.util.Log.DEBUG)) {
+                android.util.Log.d("TermdockIO", "onKeyboardInput len=${bytes.size} emitted=$emitted")
+            }
         },
         onResize = { newDims ->
             _resizedDimensions.value = TerminalDimensions(
@@ -59,9 +68,27 @@ class TermlibTerminalAdapter(
     override fun writeOutput(bytes: ByteArray, length: Int) {
         if (length <= 0) return
         termlib.writeInput(bytes, 0, length)
-        val chunk = String(bytes, 0, length, Charsets.UTF_8)
         synchronized(recentTextLock) {
-            recentTextBuffer.append(chunk)
+            val combined = if (pendingUtf8Tail.isEmpty()) {
+                ByteBuffer.wrap(bytes, 0, length)
+            } else {
+                ByteBuffer.allocate(pendingUtf8Tail.size + length).apply {
+                    put(pendingUtf8Tail)
+                    put(bytes, 0, length)
+                    flip()
+                }
+            }
+            val out = CharBuffer.allocate(combined.remaining() + 1)
+            utf8Decoder.decode(combined, out, false)
+            out.flip()
+            if (out.hasRemaining()) {
+                recentTextBuffer.append(out)
+            }
+            pendingUtf8Tail = if (combined.hasRemaining()) {
+                ByteArray(combined.remaining()).also { combined.get(it) }
+            } else {
+                ByteArray(0)
+            }
             if (recentTextBuffer.length > MAX_SEARCH_BUFFER_CHARS) {
                 recentTextBuffer.delete(0, recentTextBuffer.length - MAX_SEARCH_BUFFER_CHARS)
             }
