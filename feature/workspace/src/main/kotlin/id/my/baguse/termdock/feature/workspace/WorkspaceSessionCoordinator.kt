@@ -447,12 +447,15 @@ class WorkspaceSessionCoordinator(
                         _paneStates.value[paneId] is PaneConnectionState.Connected &&
                         !runtime.userDisconnected
                     ) {
-                        ConnectionLogBuffer.log("Keepalive", "SSH connection timed out; disconnecting pane")
-                        cleanupRuntimeIo(runtime)
-                        updatePaneState(paneId, PaneConnectionState.Disconnected)
-                        runtime.lastProfile?.let { profile ->
-                            scheduleReconnect(paneId, runtime, profile)
+                        ConnectionLogBuffer.log("Keepalive", "SSH connection timed out ($consecutiveTimeouts probes); reconnecting")
+                        scope.launch {
+                            cleanupRuntimeIo(runtime)
+                            updatePaneState(paneId, PaneConnectionState.Disconnected)
+                            runtime.lastProfile?.let { profile ->
+                                scheduleReconnect(paneId, runtime, profile)
+                            }
                         }
+                        break
                         break
                     }
                 }
