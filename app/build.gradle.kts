@@ -11,8 +11,8 @@ android {
         applicationId = "id.my.baguse.termdock"
         minSdk = 29
         targetSdk = 37
-        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 7
-        versionName = (project.findProperty("versionName") as String?) ?: "0.1.6"
+        versionCode = (project.findProperty("versionCode") as String?)?.toIntOrNull() ?: 8
+        versionName = (project.findProperty("versionName") as String?) ?: "0.1.7"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
