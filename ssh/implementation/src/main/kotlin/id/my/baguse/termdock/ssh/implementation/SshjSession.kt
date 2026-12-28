@@ -15,6 +15,7 @@ import id.my.baguse.termdock.transport.api.TransportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -257,6 +258,7 @@ internal class SshjSession(
 
     override suspend fun disconnect() {
         withContext(dispatchers.io) {
+            forwardScope.cancel()
             runCatching { client.disconnect() }
             runCatching { client.close() }
             runCatching { transport.close() }

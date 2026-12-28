@@ -530,6 +530,7 @@ class WorkspaceSessionCoordinator(
     private fun updatePaneState(paneId: String, state: PaneConnectionState) {
         if (state !is PaneConnectionState.Connected) {
             _paneMeta.update { it - paneId }
+            _activeForwards.update { it - paneId }
         }
         _paneStates.update { it + (paneId to state) }
     }

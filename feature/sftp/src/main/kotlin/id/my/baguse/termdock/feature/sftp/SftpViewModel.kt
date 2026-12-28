@@ -12,6 +12,7 @@ import id.my.baguse.termdock.ssh.api.SftpChannel
 import id.my.baguse.termdock.ssh.api.SshSessionManager
 import id.my.baguse.termdock.ssh.api.SshSessionSnapshot
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -500,7 +501,13 @@ class SftpViewModel(
     override fun onCleared() {
         super.onCleared()
         transferJobs.values.forEach { it.cancel() }
-        viewModelScope.launch { runCatching { sftpChannel?.close() } }
+        val channel = sftpChannel
+        sftpChannel = null
+        if (channel != null) {
+            CoroutineScope(dispatchers.io).launch {
+                runCatching { channel.close() }
+            }
+        }
     }
 
     private companion object {
