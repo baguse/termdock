@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
@@ -102,6 +103,14 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefs by preferencesRepository.preferences.collectAsState(initial = AppPreferences())
             var unlocked by remember { mutableStateOf(false) }
+
+            LaunchedEffect(prefs.keepScreenOn) {
+                if (prefs.keepScreenOn) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
 
             LaunchedEffect(prefs.biometricLockEnabled) {
                 if (!prefs.biometricLockEnabled) {
@@ -246,6 +255,7 @@ class MainActivity : FragmentActivity() {
                                 terminalBgColor = Color(termTheme.backgroundArgb),
                                 terminalFgColor = Color(termTheme.foregroundArgb),
                                 extraKeysPreset = prefs.extraKeysPreset,
+                                hapticKeyFeedback = prefs.hapticKeyFeedback,
                                 onFontSizeChange = settingsViewModel::setFontSizeSp,
                                 onOpenHome = { destination = AppDestination.HOME },
                                 onOpenFiles = { destination = AppDestination.FILES },

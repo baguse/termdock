@@ -22,6 +22,8 @@ data class AppPreferences(
     val biometricLockEnabled: Boolean = false,
     val terminalThemeId: String = TerminalColorTheme.DEFAULT_DARK.id,
     val extraKeysPreset: String = "DEFAULT",
+    val keepScreenOn: Boolean = false,
+    val hapticKeyFeedback: Boolean = false,
 )
 
 class TerminalPreferencesRepository(
@@ -36,6 +38,8 @@ class TerminalPreferencesRepository(
             terminalThemeId = prefs[KEY_TERMINAL_THEME]
                 ?: if (dark) TerminalColorTheme.DEFAULT_DARK.id else TerminalColorTheme.GITHUB_LIGHT.id,
             extraKeysPreset = prefs[KEY_EXTRA_KEYS_PRESET] ?: "DEFAULT",
+            keepScreenOn = prefs[KEY_KEEP_SCREEN_ON] ?: false,
+            hapticKeyFeedback = prefs[KEY_HAPTIC_KEY_FEEDBACK] ?: false,
         )
     }
 
@@ -69,11 +73,25 @@ class TerminalPreferencesRepository(
         }
     }
 
+    suspend fun setKeepScreenOn(enabled: Boolean) {
+        context.terminalSettingsDataStore.edit { prefs ->
+            prefs[KEY_KEEP_SCREEN_ON] = enabled
+        }
+    }
+
+    suspend fun setHapticKeyFeedback(enabled: Boolean) {
+        context.terminalSettingsDataStore.edit { prefs ->
+            prefs[KEY_HAPTIC_KEY_FEEDBACK] = enabled
+        }
+    }
+
     private companion object {
         val KEY_FONT_SIZE_SP = floatPreferencesKey("font_size_sp")
         val KEY_DARK_THEME = booleanPreferencesKey("dark_theme")
         val KEY_BIOMETRIC_LOCK = booleanPreferencesKey("biometric_lock_enabled")
         val KEY_TERMINAL_THEME = stringPreferencesKey("terminal_theme_id")
         val KEY_EXTRA_KEYS_PRESET = stringPreferencesKey("extra_keys_preset")
+        val KEY_KEEP_SCREEN_ON = booleanPreferencesKey("keep_screen_on")
+        val KEY_HAPTIC_KEY_FEEDBACK = booleanPreferencesKey("haptic_key_feedback")
     }
 }

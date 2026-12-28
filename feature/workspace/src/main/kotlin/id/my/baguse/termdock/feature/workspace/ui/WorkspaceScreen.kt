@@ -59,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
@@ -70,6 +71,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -99,6 +101,7 @@ fun WorkspaceScreen(
     terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
     terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
     extraKeysPreset: String = "DEFAULT",
+    hapticKeyFeedback: Boolean = false,
     onFontSizeChange: (Float) -> Unit = {},
     onOpenHome: () -> Unit = {},
     onOpenFiles: () -> Unit = {},
@@ -433,6 +436,7 @@ fun WorkspaceScreen(
                     ctrlActive = state.ctrlActive,
                     altActive = state.altActive,
                     extraKeysPreset = extraKeysPreset,
+                    hapticKeyFeedback = hapticKeyFeedback,
                     snippets = state.snippets,
                     onToggleCtrl = viewModel::toggleCtrl,
                     onToggleAlt = viewModel::toggleAlt,
@@ -641,6 +645,7 @@ private fun TerminalAccessoryBar(
     ctrlActive: Boolean,
     altActive: Boolean,
     extraKeysPreset: String,
+    hapticKeyFeedback: Boolean,
     snippets: List<CommandSnippet>,
     onToggleCtrl: () -> Unit,
     onToggleAlt: () -> Unit,
@@ -653,6 +658,12 @@ private fun TerminalAccessoryBar(
     onInsertSnippet: (CommandSnippet) -> Unit,
 ) {
     var showSnippets by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val performHaptic = {
+        if (hapticKeyFeedback) {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+        }
+    }
 
     Column(modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) {
         if (showSnippets && snippets.isNotEmpty()) {
@@ -669,8 +680,8 @@ private fun TerminalAccessoryBar(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(6.dp),
                         modifier = Modifier.combinedClickable(
-                            onClick = { onRunSnippet(snippet) },
-                            onLongClick = { onInsertSnippet(snippet) },
+                            onClick = { performHaptic(); onRunSnippet(snippet) },
+                            onLongClick = { performHaptic(); onInsertSnippet(snippet) },
                         ),
                     ) {
                         Text(
@@ -691,44 +702,44 @@ private fun TerminalAccessoryBar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            AccessoryChip("ESC", false) { onKey(TerminalKey.ESCAPE) }
-            AccessoryChip("CTRL", ctrlActive, onToggleCtrl)
+            AccessoryChip("ESC", false) { performHaptic(); onKey(TerminalKey.ESCAPE) }
+            AccessoryChip("CTRL", ctrlActive) { performHaptic(); onToggleCtrl() }
             if (extraKeysPreset != "MINIMAL") {
-                AccessoryChip("ALT", altActive, onToggleAlt)
+                AccessoryChip("ALT", altActive) { performHaptic(); onToggleAlt() }
             }
-            AccessoryChip("TAB", false) { onKey(TerminalKey.TAB) }
-            AccessoryChip("^C", false, onCtrlC)
-            AccessoryChip("COPY", false, onCopyOutput)
-            AccessoryChip("PASTE", false, onPaste)
+            AccessoryChip("TAB", false) { performHaptic(); onKey(TerminalKey.TAB) }
+            AccessoryChip("^C", false) { performHaptic(); onCtrlC() }
+            AccessoryChip("COPY", false) { performHaptic(); onCopyOutput() }
+            AccessoryChip("PASTE", false) { performHaptic(); onPaste() }
             if (snippets.isNotEmpty()) {
-                AccessoryChip("SNIPPETS", showSnippets) { showSnippets = !showSnippets }
+                AccessoryChip("SNIPPETS", showSnippets) { performHaptic(); showSnippets = !showSnippets }
             }
             when (extraKeysPreset) {
                 "CODING" -> {
                     listOf("~", "/", "-", "|", "{", "}", "[", "]", "(", ")", "=", "$").forEach { sym ->
-                        AccessoryChip(sym, false) { onText(sym) }
+                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
                     }
                 }
                 "SYSADMIN" -> {
                     listOf("|", "&&", ">", "~", "/", "-").forEach { sym ->
-                        AccessoryChip(sym, false) { onText(sym) }
+                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
                     }
                 }
                 "DEFAULT" -> {
                     listOf("/", "-", "|").forEach { sym ->
-                        AccessoryChip(sym, false) { onText(sym) }
+                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
                     }
                 }
             }
-            AccessoryChip("↑", false) { onKey(TerminalKey.ARROW_UP) }
-            AccessoryChip("↓", false) { onKey(TerminalKey.ARROW_DOWN) }
-            AccessoryChip("←", false) { onKey(TerminalKey.ARROW_LEFT) }
-            AccessoryChip("→", false) { onKey(TerminalKey.ARROW_RIGHT) }
+            AccessoryChip("↑", false) { performHaptic(); onKey(TerminalKey.ARROW_UP) }
+            AccessoryChip("↓", false) { performHaptic(); onKey(TerminalKey.ARROW_DOWN) }
+            AccessoryChip("←", false) { performHaptic(); onKey(TerminalKey.ARROW_LEFT) }
+            AccessoryChip("→", false) { performHaptic(); onKey(TerminalKey.ARROW_RIGHT) }
             if (extraKeysPreset != "MINIMAL") {
-                AccessoryChip("HOME", false) { onKey(TerminalKey.HOME) }
-                AccessoryChip("END", false) { onKey(TerminalKey.END) }
-                AccessoryChip("PGUP", false) { onKey(TerminalKey.PAGE_UP) }
-                AccessoryChip("PGDN", false) { onKey(TerminalKey.PAGE_DOWN) }
+                AccessoryChip("HOME", false) { performHaptic(); onKey(TerminalKey.HOME) }
+                AccessoryChip("END", false) { performHaptic(); onKey(TerminalKey.END) }
+                AccessoryChip("PGUP", false) { performHaptic(); onKey(TerminalKey.PAGE_UP) }
+                AccessoryChip("PGDN", false) { performHaptic(); onKey(TerminalKey.PAGE_DOWN) }
             }
         }
     }

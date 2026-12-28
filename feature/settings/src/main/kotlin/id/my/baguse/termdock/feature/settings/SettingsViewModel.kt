@@ -98,6 +98,14 @@ class SettingsViewModel(
         viewModelScope.launch { preferencesRepository.setExtraKeysPreset(preset) }
     }
 
+    fun setKeepScreenOn(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setKeepScreenOn(enabled) }
+    }
+
+    fun setHapticKeyFeedback(enabled: Boolean) {
+        viewModelScope.launch { preferencesRepository.setHapticKeyFeedback(enabled) }
+    }
+
     fun generateKey(name: String, algorithm: GeneratedKeyAlgorithm) {
         if (generating.value) return
         viewModelScope.launch {

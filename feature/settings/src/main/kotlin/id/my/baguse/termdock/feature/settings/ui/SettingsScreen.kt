@@ -281,6 +281,46 @@ fun SettingsScreen(
                     }
                 }
                 item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Keep Screen On", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "Prevent screen sleep while Termdock is open",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.preferences.keepScreenOn,
+                            onCheckedChange = viewModel::setKeepScreenOn,
+                        )
+                    }
+                }
+                item {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("Haptic Keypress Feedback", style = MaterialTheme.typography.bodyMedium)
+                            Text(
+                                text = "Vibrate on accessory & macro key taps",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Switch(
+                            checked = state.preferences.hapticKeyFeedback,
+                            onCheckedChange = viewModel::setHapticKeyFeedback,
+                        )
+                    }
+                }
+                item {
                     Column(modifier = Modifier.fillMaxWidth()) {
                         Text(
                             text = "Terminal Font Size: ${state.preferences.fontSizeSp.roundToInt()} sp",
