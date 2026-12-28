@@ -456,7 +456,6 @@ class WorkspaceSessionCoordinator(
                             }
                         }
                         break
-                        break
                     }
                 }
             }
