@@ -76,6 +76,16 @@ class MainActivity : FragmentActivity() {
         ActivityResultContracts.RequestPermission(),
     ) { _ -> }
 
+    private val pendingSharedUri = mutableStateOf<Uri?>(null)
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        extractSharedUri(intent)?.let { uri ->
+            pendingSharedUri.value = uri
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -85,7 +95,7 @@ class MainActivity : FragmentActivity() {
             notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
         enableEdgeToEdge()
-        val sharedUploadUri = extractSharedUri(intent)
+        pendingSharedUri.value = extractSharedUri(intent)
         setContent {
             val prefs by preferencesRepository.preferences.collectAsState(initial = AppPreferences())
             var unlocked by remember { mutableStateOf(false) }
@@ -122,13 +132,16 @@ class MainActivity : FragmentActivity() {
                 }
 
                 var hostPrompt by remember { mutableStateOf<UnknownHostPromptState?>(null) }
+                val sharedUploadUri = pendingSharedUri.value
                 var destination by remember {
                     mutableStateOf(if (sharedUploadUri != null) AppDestination.FILES else AppDestination.WORKSPACE)
                 }
 
                 LaunchedEffect(sharedUploadUri) {
                     if (sharedUploadUri != null) {
+                        destination = AppDestination.FILES
                         sftpViewModel.enqueueUploadUri(sharedUploadUri, contentResolver)
+                        pendingSharedUri.value = null
                     }
                 }
 

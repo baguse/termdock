@@ -92,6 +92,7 @@ class SftpViewModel(
 
     private var sftpChannel: SftpChannel? = null
     private val transferJobs = ConcurrentHashMap<String, Job>()
+    private val pendingUploads = mutableListOf<LocalFileItem>()
 
     init {
         refreshLocalDirectory(initialLocalDir)
@@ -116,6 +117,11 @@ class SftpViewModel(
                 sftpChannel = channel
                 val home = channel.canonicalPath(".")
                 loadRemoteDirectory(channel, home)
+                if (pendingUploads.isNotEmpty()) {
+                    val toUpload = pendingUploads.toList()
+                    pendingUploads.clear()
+                    toUpload.forEach { enqueueUpload(it) }
+                }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isLoadingRemote = false, errorMessage = e.message ?: "Failed to open SFTP")
@@ -260,26 +266,44 @@ class SftpViewModel(
                     ?: "shared_file_${System.currentTimeMillis()}"
                 val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
                     .ifBlank { "shared_file_${System.currentTimeMillis()}" }
-                val target = File(initialLocalDir, safeName)
+                val target = resolveUniqueLocalFile(initialLocalDir, safeName)
                 contentResolver.openInputStream(uri)?.use { input ->
                     target.outputStream().use { output -> input.copyTo(output) }
                 }
                 target
             }
             refreshLocalDirectory(initialLocalDir)
+            val item = LocalFileItem(
+                file = localFile,
+                name = localFile.name,
+                isDirectory = false,
+                sizeBytes = localFile.length(),
+            )
             if (sftpChannel == null) {
-                _uiState.update { it.copy(errorMessage = "Saved ${localFile.name} to local SFTP folder. Connect an SSH session to upload.") }
+                pendingUploads.add(item)
+                _uiState.update { it.copy(errorMessage = "Queued ${localFile.name} — will upload as soon as SFTP connects.") }
                 return@launch
             }
-            enqueueUpload(
-                LocalFileItem(
-                    file = localFile,
-                    name = localFile.name,
-                    isDirectory = false,
-                    sizeBytes = localFile.length(),
-                ),
-            )
+            enqueueUpload(item)
         }
+    }
+
+    private fun resolveUniqueLocalFile(dir: File, fileName: String): File {
+        var candidate = File(dir, fileName)
+        if (!candidate.exists()) return candidate
+        val base = fileName.substringBeforeLast('.', fileName)
+        val ext = fileName.substringAfterLast('.', "")
+        var index = 1
+        while (candidate.exists()) {
+            val nextName = if (ext.isNotEmpty() && base != fileName) {
+                "$base ($index).$ext"
+            } else {
+                "$fileName ($index)"
+            }
+            candidate = File(dir, nextName)
+            index++
+        }
+        return candidate
     }
 
     fun cancelTransfer(transferId: String) {

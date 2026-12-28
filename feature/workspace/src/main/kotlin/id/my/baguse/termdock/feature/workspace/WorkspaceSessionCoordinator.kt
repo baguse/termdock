@@ -230,7 +230,12 @@ class WorkspaceSessionCoordinator(
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
         updatePaneState(paneId, PaneConnectionState.Connecting)
-        scope.launch(dispatchers.io) {
+        runtime.userDisconnected = false
+        runtime.lastProfile = null
+        runtime.reconnectJob?.cancel()
+        runtime.reconnectJob = null
+        runtime.connectJob?.cancel()
+        runtime.connectJob = scope.launch(dispatchers.io) {
             try {
                 cleanupRuntimeIo(runtime)
                 val startNs = System.nanoTime()
@@ -243,8 +248,13 @@ class WorkspaceSessionCoordinator(
                     it + (paneId to PaneConnectionMeta("PTY", latencyMs))
                 }
                 updatePaneState(paneId, PaneConnectionState.Connected)
+            } catch (_: kotlinx.coroutines.CancellationException) {
+                cleanupRuntimeIo(runtime)
+                updatePaneState(paneId, PaneConnectionState.Disconnected)
             } catch (e: Exception) {
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Local shell failed"))
+            } finally {
+                runtime.connectJob = null
             }
         }
     }
@@ -270,6 +280,8 @@ class WorkspaceSessionCoordinator(
         runtime.connectJob?.cancel()
         runtime.connectJob = null
         _paneStates.update { it - paneId }
+        _paneMeta.update { it - paneId }
+        _activeForwards.update { it - paneId }
         scope.launch {
             cleanupRuntimeIo(runtime)
             runtime.adapter.close()
@@ -417,13 +429,29 @@ class WorkspaceSessionCoordinator(
                 }
         }
         val latencyJob = scope.launch(dispatchers.io) {
+            var consecutiveTimeouts = 0
             while (true) {
                 delay(10_000L)
                 val rtt = runtime.session?.measureLatencyMs()
                 if (rtt != null) {
+                    consecutiveTimeouts = 0
                     _paneMeta.update { map ->
                         val existing = map[paneId] ?: return@update map
                         map + (paneId to existing.copy(connectLatencyMs = rtt))
+                    }
+                } else {
+                    consecutiveTimeouts++
+                    if (consecutiveTimeouts >= 2 &&
+                        _paneStates.value[paneId] is PaneConnectionState.Connected &&
+                        !runtime.userDisconnected
+                    ) {
+                        ConnectionLogBuffer.log("Keepalive", "SSH connection timed out; disconnecting pane")
+                        cleanupRuntimeIo(runtime)
+                        updatePaneState(paneId, PaneConnectionState.Disconnected)
+                        runtime.lastProfile?.let { profile ->
+                            scheduleReconnect(paneId, runtime, profile)
+                        }
+                        break
                     }
                 }
             }
