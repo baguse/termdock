@@ -72,10 +72,10 @@ import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import id.my.baguse.termdock.core.common.ConnectionLogBuffer
+import id.my.baguse.termdock.core.designsystem.PasswordOutlinedTextField
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.domain.connection.TransportConfig
@@ -1085,12 +1085,10 @@ private fun ServerPickerDialog(
                             maxLines = 5,
                             modifier = Modifier.fillMaxWidth(),
                         )
-                        OutlinedTextField(
+                        PasswordOutlinedTextField(
                             value = keyPassphrase,
                             onValueChange = { keyPassphrase = it },
-                            label = { Text("Passphrase (optional)") },
-                            singleLine = true,
-                            visualTransformation = PasswordVisualTransformation(),
+                            label = "Passphrase (optional)",
                             modifier = Modifier.fillMaxWidth(),
                         )
                         Button(
@@ -1109,12 +1107,10 @@ private fun ServerPickerDialog(
                         }
                     }
                 } else {
-                    OutlinedTextField(
+                    PasswordOutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        label = "Password",
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1501,12 +1497,10 @@ private fun CredentialPromptDialog(
                         }
                     }
                 } else {
-                    OutlinedTextField(
+                    PasswordOutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("Password") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        label = "Password",
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -1699,12 +1693,10 @@ private fun EditServerDialog(
                         }
                     }
                 } else {
-                    OutlinedTextField(
+                    PasswordOutlinedTextField(
                         value = password,
                         onValueChange = { password = it },
-                        label = { Text("New Password (leave blank to keep)") },
-                        singleLine = true,
-                        visualTransformation = PasswordVisualTransformation(),
+                        label = "New Password (leave blank to keep)",
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }

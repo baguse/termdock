@@ -47,10 +47,10 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.launch
 import id.my.baguse.termdock.core.common.TerminalColorTheme
+import id.my.baguse.termdock.core.designsystem.PasswordOutlinedTextField
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
 import id.my.baguse.termdock.feature.settings.GeneratedKeyAlgorithm
 import id.my.baguse.termdock.feature.settings.SettingsViewModel
@@ -104,12 +104,10 @@ fun SettingsScreen(
             onDismissRequest = { showExportPassphraseDialog = false },
             title = { Text("Encrypt Backup") },
             text = {
-                OutlinedTextField(
+                PasswordOutlinedTextField(
                     value = backupPassphrase,
                     onValueChange = { backupPassphrase = it },
-                    label = { Text("Backup Passphrase") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
+                    label = "Backup Passphrase",
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
@@ -140,12 +138,10 @@ fun SettingsScreen(
             onDismissRequest = { pendingImportBytes = null },
             title = { Text("Decrypt & Restore Backup") },
             text = {
-                OutlinedTextField(
+                PasswordOutlinedTextField(
                     value = backupPassphrase,
                     onValueChange = { backupPassphrase = it },
-                    label = { Text("Backup Passphrase") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
+                    label = "Backup Passphrase",
                     modifier = Modifier.fillMaxWidth(),
                 )
             },
