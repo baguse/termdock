@@ -122,7 +122,11 @@ class MainActivity : FragmentActivity() {
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
             }
 
-            SshWorkspaceTheme(darkTheme = prefs.darkTheme) {
+            val termTheme = TerminalColorTheme.fromId(prefs.terminalThemeId, prefs.darkTheme)
+            SshWorkspaceTheme(
+                darkTheme = prefs.darkTheme,
+                accentColor = Color(termTheme.accentArgb),
+            ) {
                 if (prefs.biometricLockEnabled && !unlocked) {
                     Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                         Column(

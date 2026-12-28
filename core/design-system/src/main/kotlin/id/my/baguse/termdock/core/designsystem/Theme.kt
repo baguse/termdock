@@ -73,9 +73,11 @@ private val WorkspaceTypography = Typography(
 @Composable
 fun SshWorkspaceTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
+    accentColor: Color? = null,
     content: @Composable () -> Unit,
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val baseScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = if (accentColor != null) baseScheme.copy(primary = accentColor) else baseScheme
     MaterialTheme(
         colorScheme = colorScheme,
         typography = WorkspaceTypography,

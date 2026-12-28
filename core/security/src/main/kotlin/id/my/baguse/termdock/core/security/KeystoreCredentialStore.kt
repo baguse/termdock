@@ -104,6 +104,7 @@ class KeystoreCredentialStore(
 
     private companion object {
         const val ANDROID_KEYSTORE = "AndroidKeyStore"
+        // Preserved for backwards compatibility with credentials encrypted in earlier releases.
         const val KEY_ALIAS = "ssh_workspace_master_key"
         const val TRANSFORMATION = "AES/GCM/NoPadding"
         const val GCM_TAG_BITS = 128
