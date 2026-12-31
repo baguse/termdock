@@ -45,15 +45,25 @@ class HttpConnectTransportProvider(
                     config.connectTimeoutMs,
                 )
 
+                val targetHost = config.targetHost.trim()
+                if (targetHost.isEmpty() ||
+                    config.targetPort !in 1..65535 ||
+                    targetHost.any { it.isWhitespace() || it.code < 0x20 || it.code == 0x7F || it == '@' }
+                ) {
+                    throw SshException(
+                        SshError.ProxyConnectionFailed(PROVIDER_ID, "Invalid HTTP CONNECT target host or port"),
+                    )
+                }
+
                 val out = socket.getOutputStream()
                 val input = socket.getInputStream()
-                val authority = "${config.targetHost}:${config.targetPort}"
+                val authority = "$targetHost:${config.targetPort}"
                 val request = "CONNECT $authority HTTP/1.1\r\nHost: $authority\r\n\r\n"
                 out.write(request.toByteArray(Charsets.US_ASCII))
                 out.flush()
 
                 val statusLine = readHeaderBlockAndReturnStatus(input)
-                if (!statusLine.startsWith("HTTP/1.") || !statusLine.contains(" 200")) {
+                if (!HTTP_200_STATUS_REGEX.matches(statusLine)) {
                     throw SshException(
                         SshError.ProxyConnectionFailed(PROVIDER_ID, "HTTP CONNECT rejected: $statusLine"),
                     )
@@ -98,6 +108,7 @@ class HttpConnectTransportProvider(
 
     companion object {
         const val PROVIDER_ID = "http-connect"
+        private val HTTP_200_STATUS_REGEX = Regex("""^HTTP/1\.[01] 200(?:\s.*)?$""")
     }
 }
 
