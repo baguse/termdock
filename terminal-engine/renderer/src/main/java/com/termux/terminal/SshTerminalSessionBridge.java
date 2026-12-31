@@ -3,6 +3,7 @@ package com.termux.terminal;
 import android.os.Handler;
 import android.os.Looper;
 
+import java.io.ByteArrayOutputStream;
 import java.util.Arrays;
 
 /**
@@ -18,6 +19,10 @@ public final class SshTerminalSessionBridge {
     private final TerminalSession session;
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
     private final Thread inputPumpThread;
+    private final Object outputLock = new Object();
+    private final ByteArrayOutputStream pendingOutput = new ByteArrayOutputStream(8192);
+    private boolean drainScheduled = false;
+    private final Runnable drainOutputRunnable = this::drainPendingOutput;
     private volatile boolean closed = false;
 
     public SshTerminalSessionBridge(
@@ -79,15 +84,36 @@ public final class SshTerminalSessionBridge {
 
     public void appendOutput(byte[] bytes, int length) {
         if (closed || length <= 0) return;
-        byte[] copy = Arrays.copyOf(bytes, length);
-        mainHandler.post(() -> {
+        boolean shouldPost = false;
+        synchronized (outputLock) {
             if (closed) return;
-            TerminalEmulator emu = session.mEmulator;
-            if (emu != null) {
-                emu.append(copy, copy.length);
-                session.notifyScreenUpdate();
+            pendingOutput.write(bytes, 0, length);
+            if (!drainScheduled) {
+                drainScheduled = true;
+                shouldPost = true;
             }
-        });
+        }
+        if (shouldPost) {
+            mainHandler.post(drainOutputRunnable);
+        }
+    }
+
+    private void drainPendingOutput() {
+        byte[] chunk;
+        synchronized (outputLock) {
+            drainScheduled = false;
+            if (closed || pendingOutput.size() == 0) {
+                pendingOutput.reset();
+                return;
+            }
+            chunk = pendingOutput.toByteArray();
+            pendingOutput.reset();
+        }
+        TerminalEmulator emu = session.mEmulator;
+        if (emu != null) {
+            emu.append(chunk, chunk.length);
+            session.notifyScreenUpdate();
+        }
     }
 
     public void resize(int columns, int rows) {
@@ -119,6 +145,11 @@ public final class SshTerminalSessionBridge {
     public void close() {
         if (closed) return;
         closed = true;
+        mainHandler.removeCallbacks(drainOutputRunnable);
+        synchronized (outputLock) {
+            pendingOutput.reset();
+            drainScheduled = false;
+        }
         session.mShellPid = 0;
         session.mTerminalToProcessIOQueue.close();
         session.mProcessToTerminalIOQueue.close();
