@@ -579,8 +579,19 @@ class SftpViewModel(
             try {
                 when (item.direction) {
                     TransferDirection.DOWNLOAD -> {
-                        File(item.localPath).outputStream().use { out ->
-                            channel.downloadFile(item.remotePath, out, ::reportProgress)
+                        val finalFile = File(item.localPath)
+                        val partFile = File("${item.localPath}.part")
+                        try {
+                            partFile.outputStream().use { out ->
+                                channel.downloadFile(item.remotePath, out, ::reportProgress)
+                            }
+                            if (!partFile.renameTo(finalFile)) {
+                                partFile.copyTo(finalFile, overwrite = true)
+                                partFile.delete()
+                            }
+                        } catch (t: Throwable) {
+                            runCatching { partFile.delete() }
+                            throw t
                         }
                         refreshLocalDirectory(File(_uiState.value.localPath))
                     }
