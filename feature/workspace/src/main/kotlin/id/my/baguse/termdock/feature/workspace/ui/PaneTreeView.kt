@@ -493,6 +493,11 @@ private fun TerminalPaneCard(
                     modifier = Modifier
                         .fillMaxSize()
                         .background(MaterialTheme.colorScheme.background.copy(alpha = 0.88f))
+                        .clickable(
+                            interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                            indication = null,
+                            onClick = onFocus,
+                        )
                         .padding(16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
