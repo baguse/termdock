@@ -301,7 +301,7 @@ class WorkspaceViewModel(
     fun clearConnectionLogs() = ConnectionLogBuffer.clear()
 
     fun openHostStatsDialog() {
-        localUi.update { it.copy(showHostStatsDialog = true, showCommandPalette = false) }
+        localUi.update { it.copy(showHostStatsDialog = true, showCommandPalette = false, hostStatsOutput = null) }
         refreshHostStats()
     }
 
@@ -640,8 +640,19 @@ class WorkspaceViewModel(
             val startup = paneNode?.startupCommand?.trim()?.ifEmpty { null }
                 ?: profile.terminalSettings?.startupCommand?.trim()?.ifEmpty { null }
             if (startup != null) {
-                localUi.update {
-                    it.copy(pendingStartupCommand = PendingStartupCommand(paneId = paneId, command = startup))
+                viewModelScope.launch {
+                    val settled = coordinator.paneStates
+                        .map { it[paneId] }
+                        .first { state ->
+                            state is PaneConnectionState.Connected ||
+                                state is PaneConnectionState.Failed ||
+                                state is PaneConnectionState.Disconnected
+                        }
+                    if (settled is PaneConnectionState.Connected) {
+                        localUi.update {
+                            it.copy(pendingStartupCommand = PendingStartupCommand(paneId = paneId, command = startup))
+                        }
+                    }
                 }
             }
         }
@@ -682,11 +693,21 @@ class WorkspaceViewModel(
         viewModelScope.launch {
             val trimmedHost = hostname.trim()
             val updatedAuth = when {
-                selectedKey != null -> AuthenticationConfig.PrivateKey(
-                    keyId = selectedKey.credentialId,
-                    passphraseCredentialId = selectedKey.passphraseCredentialId,
-                )
+                selectedKey != null -> {
+                    val oldAuth = original.authentication
+                    if (oldAuth is AuthenticationConfig.Password) {
+                        runCatching { credentialStore.deleteSecret(oldAuth.credentialId) }
+                    }
+                    AuthenticationConfig.PrivateKey(
+                        keyId = selectedKey.credentialId,
+                        passphraseCredentialId = selectedKey.passphraseCredentialId,
+                    )
+                }
                 !password.isNullOrEmpty() -> {
+                    val oldAuth = original.authentication
+                    if (oldAuth is AuthenticationConfig.Password) {
+                        runCatching { credentialStore.deleteSecret(oldAuth.credentialId) }
+                    }
                     val credId = "cred-${UUID.randomUUID()}"
                     credentialStore.saveSecret(credId, password.toByteArray(Charsets.UTF_8))
                     AuthenticationConfig.Password(credentialId = credId)

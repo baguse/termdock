@@ -111,6 +111,16 @@ class WorkspaceSessionCoordinator(
         }
         networkCallback = null
         connectivityManager = null
+        runtimes.values.forEach { runtime ->
+            runtime.connectJob?.cancel()
+            runtime.reconnectJob?.cancel()
+            runtime.ioJobs.forEach { it.cancel() }
+            runtime.forwards.forEach { runCatching { it.close() } }
+            runCatching { runtime.localPty?.close() }
+            runCatching { runtime.shell?.close() }
+            runtime.adapter.close()
+        }
+        runtimes.clear()
         scope.coroutineContext[Job]?.cancel()
     }
 
@@ -121,7 +131,7 @@ class WorkspaceSessionCoordinator(
             val state = _paneStates.value[paneId]
             if (state is PaneConnectionState.Disconnected || state is PaneConnectionState.Failed) {
                 ConnectionLogBuffer.log("Reconnect", "Auto-reconnecting ${profile.name} after network change")
-                connectPane(paneId, profile)
+                connectPane(paneId, profile, fromReconnect = true)
             }
         }
     }
@@ -143,7 +153,7 @@ class WorkspaceSessionCoordinator(
                 ) {
                     return@launch
                 }
-                connectPane(paneId, profile)
+                connectPane(paneId, profile, fromReconnect = true)
                 // Wait for connection attempt to settle before deciding whether to retry
                 delay(5_000L)
                 if (_paneStates.value[paneId] is PaneConnectionState.Connected) {
@@ -186,7 +196,7 @@ class WorkspaceSessionCoordinator(
         }
     }
 
-    fun getOrCreateTerminal(paneId: String): TermuxTerminalAdapter =
+    private fun getOrCreateRuntime(paneId: String): PaneRuntime =
         runtimes.computeIfAbsent(paneId) {
             PaneRuntime(
                 adapter = TermuxTerminalAdapter().apply {
@@ -198,21 +208,25 @@ class WorkspaceSessionCoordinator(
                     }
                 },
             )
-        }.adapter
-
-    fun connectPane(paneId: String, profile: SshConnectionProfile) {
-        val runtime = runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermuxTerminalAdapter())
         }
+
+    fun getOrCreateTerminal(paneId: String): TermuxTerminalAdapter =
+        getOrCreateRuntime(paneId).adapter
+
+    fun connectPane(paneId: String, profile: SshConnectionProfile, fromReconnect: Boolean = false) {
+        val runtime = getOrCreateRuntime(paneId)
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
         updatePaneState(paneId, PaneConnectionState.Connecting)
         runtime.userDisconnected = false
         runtime.lastProfile = profile
-        runtime.reconnectJob?.cancel()
-        runtime.reconnectJob = null
+        if (!fromReconnect) {
+            runtime.reconnectJob?.cancel()
+            runtime.reconnectJob = null
+        }
         runtime.connectJob?.cancel()
-        runtime.connectJob = scope.launch {
+        lateinit var launchedJob: Job
+        launchedJob = scope.launch {
             try {
                 cleanupRuntimeIo(runtime)
                 val startNs = System.nanoTime()
@@ -237,9 +251,12 @@ class WorkspaceSessionCoordinator(
                 cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Connection failed"))
             } finally {
-                runtime.connectJob = null
+                if (runtime.connectJob === launchedJob) {
+                    runtime.connectJob = null
+                }
             }
         }
+        runtime.connectJob = launchedJob
     }
 
     fun cancelConnect(paneId: String) {
@@ -256,9 +273,7 @@ class WorkspaceSessionCoordinator(
     }
 
     fun connectLocalShell(paneId: String, homeDir: String) {
-        val runtime = runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermuxTerminalAdapter())
-        }
+        val runtime = getOrCreateRuntime(paneId)
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
         updatePaneState(paneId, PaneConnectionState.Connecting)
@@ -267,7 +282,8 @@ class WorkspaceSessionCoordinator(
         runtime.reconnectJob?.cancel()
         runtime.reconnectJob = null
         runtime.connectJob?.cancel()
-        runtime.connectJob = scope.launch(dispatchers.io) {
+        lateinit var launchedJob: Job
+        launchedJob = scope.launch(dispatchers.io) {
             try {
                 cleanupRuntimeIo(runtime)
                 val startNs = System.nanoTime()
@@ -284,11 +300,15 @@ class WorkspaceSessionCoordinator(
                 cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Disconnected)
             } catch (e: Exception) {
+                cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Local shell failed"))
             } finally {
-                runtime.connectJob = null
+                if (runtime.connectJob === launchedJob) {
+                    runtime.connectJob = null
+                }
             }
         }
+        runtime.connectJob = launchedJob
     }
 
     fun disconnectPane(paneId: String) {
