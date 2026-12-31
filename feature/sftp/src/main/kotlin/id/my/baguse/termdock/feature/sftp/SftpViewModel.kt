@@ -188,11 +188,20 @@ class SftpViewModel(
     }
 
     fun navigateLocal(dir: File) {
+        val rootPath = initialLocalDir.canonicalPath
+        val targetPath = runCatching { dir.canonicalPath }.getOrNull() ?: return
+        if (targetPath != rootPath && !targetPath.startsWith("$rootPath${File.separator}")) return
         if (dir.isDirectory) refreshLocalDirectory(dir)
     }
 
     fun navigateLocalUp() {
-        val parent = File(_uiState.value.localPath).parentFile ?: return
+        val rootPath = initialLocalDir.canonicalPath
+        val current = File(_uiState.value.localPath)
+        val currentPath = runCatching { current.canonicalPath }.getOrNull() ?: return
+        if (currentPath == rootPath) return
+        val parent = current.parentFile ?: return
+        val parentPath = runCatching { parent.canonicalPath }.getOrNull() ?: return
+        if (parentPath != rootPath && !parentPath.startsWith("$rootPath${File.separator}")) return
         if (parent.canRead()) refreshLocalDirectory(parent)
     }
 
