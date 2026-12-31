@@ -59,7 +59,9 @@ import id.my.baguse.termdock.feature.sftp.SftpViewModel
 import id.my.baguse.termdock.feature.sftp.TransferDirection
 import id.my.baguse.termdock.feature.sftp.TransferStatus
 import id.my.baguse.termdock.ssh.api.RemoteFileEntry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 
 @Composable
@@ -87,9 +89,11 @@ fun SftpScreen(
         val src = exportLocalTarget
         exportLocalTarget = null
         if (uri != null && src != null && src.exists()) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    src.inputStream().use { input -> input.copyTo(out) }
+            scope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { out ->
+                        src.inputStream().use { input -> input.copyTo(out) }
+                    }
                 }
             }
         }

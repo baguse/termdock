@@ -824,16 +824,22 @@ private fun ServerPickerDialog(
         }
     }
 
+    val ioScope = rememberCoroutineScope()
     val pickConfigLauncher = rememberLauncherForActivityResult(
         contract = OpenSshDocumentContract(termuxInitialUri),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()?.let { text ->
-                sshConfigText = text
-                onImportConfig(text)
-                showConfigImport = false
+            ioScope.launch {
+                val text = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (text != null) {
+                    sshConfigText = text
+                    onImportConfig(text)
+                    showConfigImport = false
+                }
             }
         }
     }
@@ -842,12 +848,17 @@ private fun ServerPickerDialog(
         contract = OpenSshDocumentContract(termuxInitialUri),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-            }.getOrNull()?.let { pem ->
-                keyPem = pem
-                if (keyName.isBlank()) {
-                    keyName = uri.lastPathSegment?.substringAfterLast('/') ?: "Termux Key"
+            ioScope.launch {
+                val pem = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
+                    }.getOrNull()
+                }
+                if (pem != null) {
+                    keyPem = pem
+                    if (keyName.isBlank()) {
+                        keyName = uri.lastPathSegment?.substringAfterLast('/') ?: "Termux Key"
+                    }
                 }
             }
         }
@@ -1873,14 +1884,18 @@ private fun ConnectionLogDialog(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(formatted.toByteArray(Charsets.UTF_8))
+            clipboardScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(formatted.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }.onSuccess {
+                    exportStatus = "Saved ${logs.size} log entries."
+                }.onFailure { e ->
+                    exportStatus = "Export failed: ${e.message}"
                 }
-            }.onSuccess {
-                exportStatus = "Saved ${logs.size} log entries."
-            }.onFailure { e ->
-                exportStatus = "Export failed: ${e.message}"
             }
         }
     }
@@ -1967,14 +1982,18 @@ private fun CopyOutputDialog(
         contract = ActivityResultContracts.CreateDocument("text/plain"),
     ) { uri ->
         if (uri != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { out ->
-                    out.write(text.toByteArray(Charsets.UTF_8))
+            clipboardScope.launch {
+                runCatching {
+                    kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        context.contentResolver.openOutputStream(uri)?.use { out ->
+                            out.write(text.toByteArray(Charsets.UTF_8))
+                        }
+                    }
+                }.onSuccess {
+                    exportStatus = "Transcript saved."
+                }.onFailure { e ->
+                    exportStatus = "Export failed: ${e.message}"
                 }
-            }.onSuccess {
-                exportStatus = "Transcript saved."
-            }.onFailure { e ->
-                exportStatus = "Export failed: ${e.message}"
             }
         }
     }

@@ -49,7 +49,9 @@ import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.core.designsystem.PasswordOutlinedTextField
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
@@ -81,8 +83,10 @@ fun SettingsScreen(
         val data = pendingExportBytes
         pendingExportBytes = null
         if (uri != null && data != null) {
-            runCatching {
-                context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+            clipboardScope.launch(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                }
             }
         }
     }
@@ -91,12 +95,16 @@ fun SettingsScreen(
         contract = ActivityResultContracts.OpenDocument(),
     ) { uri ->
         if (uri != null) {
-            val bytes = runCatching {
-                context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-            }.getOrNull()
-            if (bytes != null) {
-                backupPassphrase = ""
-                pendingImportBytes = bytes
+            clipboardScope.launch {
+                val bytes = withContext(Dispatchers.IO) {
+                    runCatching {
+                        context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                    }.getOrNull()
+                }
+                if (bytes != null) {
+                    backupPassphrase = ""
+                    pendingImportBytes = bytes
+                }
             }
         }
     }
