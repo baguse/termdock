@@ -17,7 +17,7 @@ val workspaceFeatureModule = module {
             credentialStore = get(),
             connectorRegistry = get(),
             coordinator = get(),
-            localHomeDir = androidContext().filesDir.absolutePath,
+            localHomeDir = java.io.File(androidContext().filesDir, "local_home").apply { mkdirs() }.absolutePath,
         )
     }
 }

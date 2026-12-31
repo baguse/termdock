@@ -82,12 +82,12 @@ fun SftpScreen(
         }
     }
 
-    var exportLocalTarget by remember { mutableStateOf<File?>(null) }
+    var exportLocalTargetPath by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf<String?>(null) }
     val exportLocalLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("*/*"),
     ) { uri ->
-        val src = exportLocalTarget
-        exportLocalTarget = null
+        val src = exportLocalTargetPath?.let { File(it) }
+        exportLocalTargetPath = null
         if (uri != null && src != null && src.exists()) {
             scope.launch(Dispatchers.IO) {
                 runCatching {
@@ -361,7 +361,7 @@ fun SftpScreen(
                                 onUpload = viewModel::enqueueUpload,
                                 onBatchUpload = viewModel::batchUpload,
                                 onExport = {
-                                    exportLocalTarget = it.file
+                                    exportLocalTargetPath = it.file.absolutePath
                                     exportLocalLauncher.launch(it.name)
                                 },
                                 onDelete = { deleteLocalTarget = it },
@@ -507,8 +507,8 @@ private fun LocalPane(
     var actionTarget by remember { mutableStateOf<LocalFileItem?>(null) }
     var renameTarget by remember { mutableStateOf<LocalFileItem?>(null) }
     var showMkdirDialog by remember { mutableStateOf(false) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
+    var selectionMode by remember(path) { mutableStateOf(false) }
+    var selectedPaths by remember(path) { mutableStateOf(setOf<String>()) }
 
     if (showMkdirDialog) {
         SingleInputDialog(
@@ -705,8 +705,8 @@ private fun RemotePane(
     modifier: Modifier = Modifier,
 ) {
     var actionTarget by remember { mutableStateOf<RemoteFileEntry?>(null) }
-    var selectionMode by remember { mutableStateOf(false) }
-    var selectedPaths by remember { mutableStateOf(setOf<String>()) }
+    var selectionMode by remember(path) { mutableStateOf(false) }
+    var selectedPaths by remember(path) { mutableStateOf(setOf<String>()) }
 
     actionTarget?.let { entry ->
         AlertDialog(

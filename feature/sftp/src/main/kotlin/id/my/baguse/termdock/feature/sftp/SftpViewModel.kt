@@ -109,7 +109,9 @@ class SftpViewModel(
     private var attachJob: Job? = null
     private val transferJobs = ConcurrentHashMap<String, Job>()
     private val pendingUploads = mutableListOf<LocalFileItem>()
+    @Volatile
     private var rawRemoteEntries: List<RemoteFileEntry> = emptyList()
+    @Volatile
     private var rawLocalEntries: List<LocalFileItem> = emptyList()
 
     init {
@@ -253,7 +255,7 @@ class SftpViewModel(
     fun navigateRemoteHome() = navigateRemote(".")
 
     fun navigateRemoteUp() {
-        val current = _uiState.value.remotePath
+        val current = _uiState.value.remotePath.trimEnd('/').ifEmpty { "/" }
         if (current == "/" || current == ".") return
         val parent = current.substringBeforeLast('/').ifEmpty { "/" }
         navigateRemote(parent)
@@ -443,6 +445,10 @@ class SftpViewModel(
                     val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
                         .ifBlank { "shared_file_${System.currentTimeMillis()}" }
                     val target = resolveUniqueLocalFile(initialLocalDir, safeName)
+                    val rootPath = initialLocalDir.canonicalPath
+                    check(target.canonicalPath.startsWith("$rootPath${File.separator}")) {
+                        "Unsafe upload target path"
+                    }
                     val stream = contentResolver.openInputStream(uri)
                         ?: error("Unable to open shared content")
                     stream.use { input ->
@@ -471,12 +477,19 @@ class SftpViewModel(
     }
 
     private fun resolveUniqueLocalFile(dir: File, fileName: String): File {
+        val activeLocalTargets = _uiState.value.transfers
+            .filter { it.status == TransferStatus.QUEUED || it.status == TransferStatus.IN_PROGRESS }
+            .map { it.localPath }
+            .toSet()
+        fun isTaken(file: File): Boolean =
+            file.exists() || File("${file.absolutePath}.part").exists() || file.absolutePath in activeLocalTargets
+
         var candidate = File(dir, fileName)
-        if (!candidate.exists()) return candidate
+        if (!isTaken(candidate)) return candidate
         val base = fileName.substringBeforeLast('.', fileName)
         val ext = fileName.substringAfterLast('.', "")
         var index = 1
-        while (candidate.exists()) {
+        while (isTaken(candidate)) {
             val nextName = if (ext.isNotEmpty() && base != fileName) {
                 "$base ($index).$ext"
             } else {
@@ -744,7 +757,7 @@ class SftpViewModel(
         val channel = sftpChannel
         sftpChannel = null
         if (channel != null) {
-            val cleanupScope = CoroutineScope(dispatchers.io)
+            val cleanupScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + dispatchers.io)
             cleanupScope.launch {
                 try {
                     runCatching { channel.close() }

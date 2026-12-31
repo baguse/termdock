@@ -62,7 +62,8 @@ object SshKeyGenerator {
             GeneratedKeyAlgorithm.ED25519 -> "ssh-ed25519"
             GeneratedKeyAlgorithm.RSA_4096 -> "ssh-rsa"
         }
-        val publicKeyOpenSsh = "$pubPrefix ${Base64.getEncoder().encodeToString(pubBytes)} $comment"
+        val safeComment = sanitizeComment(comment)
+        val publicKeyOpenSsh = "$pubPrefix ${Base64.getEncoder().encodeToString(pubBytes)} $safeComment"
 
         val privBytes = OpenSSHPrivateKeyUtil.encodePrivateKey(keyPair.private)
         val privateKeyPem = StringWriter().use { sw ->
@@ -91,6 +92,10 @@ object SshKeyGenerator {
             else -> return null
         }
         val pubBytes = OpenSSHPublicKeyUtil.encodePublicKey(pubParams)
-        "$prefix ${Base64.getEncoder().encodeToString(pubBytes)} $comment"
+        val safeComment = sanitizeComment(comment)
+        "$prefix ${Base64.getEncoder().encodeToString(pubBytes)} $safeComment"
     }.getOrNull()
+
+    private fun sanitizeComment(comment: String): String =
+        comment.replace(Regex("[\\r\\n\\u0000-\\u001F\\u007F]"), " ").trim().ifEmpty { "termdock" }
 }
