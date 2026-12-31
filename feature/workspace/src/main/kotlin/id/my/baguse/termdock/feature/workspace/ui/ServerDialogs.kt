@@ -531,6 +531,7 @@ internal fun EditServerDialog(
         pass: String?,
         selectedKey: SshKeyMetadata?,
         transport: TransportConfig,
+        startupCommand: String?,
     ) -> Unit,
     onDelete: () -> Unit,
     onDismiss: () -> Unit,
@@ -540,6 +541,7 @@ internal fun EditServerDialog(
     var port by remember(server.id) { mutableStateOf(server.port.toString()) }
     var user by remember(server.id) { mutableStateOf(server.username) }
     var password by remember(server.id) { mutableStateOf("") }
+    var startupCommand by remember(server.id) { mutableStateOf(server.terminalSettings?.startupCommand.orEmpty()) }
     var transportMode by remember(server.id) {
         mutableStateOf(
             when (server.transport) {
@@ -659,6 +661,13 @@ internal fun EditServerDialog(
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
+                OutlinedTextField(
+                    value = startupCommand,
+                    onValueChange = { startupCommand = it },
+                    label = { Text("Startup Command (optional)") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
         },
         confirmButton = {
@@ -681,6 +690,7 @@ internal fun EditServerDialog(
                             password.ifEmpty { null },
                             if (useKeyAuth) selectedKey else null,
                             transport,
+                            startupCommand.trim().ifEmpty { null },
                         )
                     }
                 },

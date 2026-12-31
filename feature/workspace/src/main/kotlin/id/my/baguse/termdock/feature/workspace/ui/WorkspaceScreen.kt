@@ -136,8 +136,8 @@ fun WorkspaceScreen(
             allServers = state.servers,
             sshKeys = state.sshKeys,
             supportsCloudflared = state.supportsCloudflared,
-            onSave = { name, host, port, user, pass, key, transport ->
-                viewModel.saveEditedServer(server, name, host, port, user, pass, key, transport)
+            onSave = { name, host, port, user, pass, key, transport, startupCmd ->
+                viewModel.saveEditedServer(server, name, host, port, user, pass, key, transport, startupCmd)
             },
             onDelete = { viewModel.deleteServer(server) },
             onDismiss = viewModel::dismissEditServer,

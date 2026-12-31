@@ -77,6 +77,7 @@ data class TerminalSettings(
     val scrollbackLines: Int = 5_000,
     val cursorBlinking: Boolean = true,
     val themeId: String = "dark-high-contrast",
+    val startupCommand: String? = null,
 )
 
 data class ServerGroup(

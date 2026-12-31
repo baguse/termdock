@@ -560,8 +560,9 @@ class WorkspaceViewModel(
             }
             coordinator.connectPane(paneId, profile)
             val paneNode = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, paneId) }
-            val startup = paneNode?.startupCommand?.trim()
-            if (!startup.isNullOrEmpty()) {
+            val startup = paneNode?.startupCommand?.trim()?.ifEmpty { null }
+                ?: profile.terminalSettings?.startupCommand?.trim()?.ifEmpty { null }
+            if (startup != null) {
                 localUi.update {
                     it.copy(pendingStartupCommand = PendingStartupCommand(paneId = paneId, command = startup))
                 }
@@ -599,6 +600,7 @@ class WorkspaceViewModel(
         password: String?,
         selectedKey: SshKeyMetadata?,
         transportConfig: TransportConfig,
+        startupCommand: String? = original.terminalSettings?.startupCommand,
     ) {
         viewModelScope.launch {
             val trimmedHost = hostname.trim()
@@ -625,6 +627,8 @@ class WorkspaceViewModel(
                 username = username.trim().ifBlank { original.username },
                 authentication = updatedAuth,
                 transport = resolvedTransport,
+                terminalSettings = (original.terminalSettings ?: id.my.baguse.termdock.domain.connection.TerminalSettings())
+                    .copy(startupCommand = startupCommand?.trim()?.ifEmpty { null }),
                 updatedAt = System.currentTimeMillis(),
             )
             serverRepository.upsertServer(updated)
