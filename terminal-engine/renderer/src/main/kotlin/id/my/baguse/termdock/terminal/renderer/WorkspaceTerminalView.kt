@@ -34,7 +34,7 @@ import com.termux.view.TerminalViewClient
  */
 @Composable
 fun WorkspaceTerminalView(
-    adapter: TermlibTerminalAdapter,
+    adapter: TermuxTerminalAdapter,
     modifier: Modifier = Modifier,
     fontSizeSp: Float = 13f,
     darkTheme: Boolean = true,

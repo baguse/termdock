@@ -22,7 +22,7 @@ import java.nio.charset.CodingErrorAction
 /**
  * Wraps Termux's [TerminalSession] / [com.termux.terminal.TerminalEmulator] behind our [TerminalEmulator] abstraction.
  */
-class TermlibTerminalAdapter(
+class TermuxTerminalAdapter(
     initialDimensions: TerminalDimensions = TerminalDimensions(columns = 80, rows = 24),
 ) : TerminalEmulator {
 

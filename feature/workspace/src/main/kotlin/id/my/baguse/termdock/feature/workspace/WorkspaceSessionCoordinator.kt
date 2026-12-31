@@ -16,7 +16,7 @@ import id.my.baguse.termdock.ssh.api.SshShellChannel
 import id.my.baguse.termdock.ssh.implementation.DefaultSshSessionManager
 import id.my.baguse.termdock.terminal.api.TerminalKey
 import id.my.baguse.termdock.terminal.api.TerminalModifiers
-import id.my.baguse.termdock.terminal.renderer.TermlibTerminalAdapter
+import id.my.baguse.termdock.terminal.renderer.TermuxTerminalAdapter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -60,7 +60,7 @@ class WorkspaceSessionCoordinator(
     private val scope = CoroutineScope(SupervisorJob() + dispatchers.default)
 
     private class PaneRuntime(
-        val adapter: TermlibTerminalAdapter,
+        val adapter: TermuxTerminalAdapter,
         var session: SshSession? = null,
         var shell: SshShellChannel? = null,
         var localPty: LocalPtySession? = null,
@@ -184,14 +184,14 @@ class WorkspaceSessionCoordinator(
         }
     }
 
-    fun getOrCreateTerminal(paneId: String): TermlibTerminalAdapter =
+    fun getOrCreateTerminal(paneId: String): TermuxTerminalAdapter =
         runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermlibTerminalAdapter())
+            PaneRuntime(adapter = TermuxTerminalAdapter())
         }.adapter
 
     fun connectPane(paneId: String, profile: SshConnectionProfile) {
         val runtime = runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermlibTerminalAdapter())
+            PaneRuntime(adapter = TermuxTerminalAdapter())
         }
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
@@ -246,7 +246,7 @@ class WorkspaceSessionCoordinator(
 
     fun connectLocalShell(paneId: String, homeDir: String) {
         val runtime = runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermlibTerminalAdapter())
+            PaneRuntime(adapter = TermuxTerminalAdapter())
         }
         if (_paneStates.value[paneId] is PaneConnectionState.Connecting) return
 
@@ -525,7 +525,7 @@ class WorkspaceSessionCoordinator(
         runtime.ioJobs = listOf(stdoutJob, stdinJob, resizeJob)
     }
 
-    private suspend fun pumpStreamToTerminal(adapter: TermlibTerminalAdapter, stream: InputStream) =
+    private suspend fun pumpStreamToTerminal(adapter: TermuxTerminalAdapter, stream: InputStream) =
         withContext(dispatchers.io) {
             val buffer = ByteArray(8192)
             while (true) {
