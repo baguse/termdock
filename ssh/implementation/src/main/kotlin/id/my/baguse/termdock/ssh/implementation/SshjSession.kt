@@ -1,6 +1,7 @@
 package id.my.baguse.termdock.ssh.implementation
 
 import id.my.baguse.termdock.core.common.AppDispatchers
+import id.my.baguse.termdock.core.common.ConnectionLogBuffer
 import id.my.baguse.termdock.core.common.SshError
 import id.my.baguse.termdock.core.common.SshException
 import id.my.baguse.termdock.ssh.api.ActivePortForward
@@ -152,7 +153,11 @@ internal class SshjSession(
         val params = Parameters(localHost, localPort, remoteHost, remotePort)
         val forwarder = client.newLocalPortForwarder(params, serverSocket)
         val job: Job = forwardScope.launch {
-            runCatching { forwarder.listen() }
+            runCatching { forwarder.listen() }.onFailure { e ->
+                if (!serverSocket.isClosed) {
+                    ConnectionLogBuffer.log("Forward", "Local forward error ($localPort): ${e.message}")
+                }
+            }
         }
         object : ActivePortForward {
             override val id: String = UUID.randomUUID().toString()
@@ -249,6 +254,8 @@ internal class SshjSession(
                 runCatching { direct.inputStream.copyTo(out) }
                 upJob.cancel()
                 runCatching { direct.close() }
+            }.onFailure { e ->
+                ConnectionLogBuffer.log("Forward", "SOCKS5 dynamic forward error: ${e.message}")
             }
         }
     }

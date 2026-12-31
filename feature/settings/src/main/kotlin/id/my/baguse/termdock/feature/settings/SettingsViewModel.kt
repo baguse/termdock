@@ -367,4 +367,8 @@ class SettingsViewModel(
             }
         }
     }
+
+    fun reportActionMessage(message: String) {
+        actionMessage.value = message
+    }
 }

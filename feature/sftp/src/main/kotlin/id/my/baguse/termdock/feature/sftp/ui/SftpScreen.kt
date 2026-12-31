@@ -93,7 +93,9 @@ fun SftpScreen(
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { out ->
                         src.inputStream().use { input -> input.copyTo(out) }
-                    }
+                    } ?: error("Unable to open destination file")
+                }.onFailure { e ->
+                    viewModel.reportError("Export failed: ${e.message}")
                 }
             }
         }

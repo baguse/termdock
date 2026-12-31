@@ -86,6 +86,9 @@ fun SettingsScreen(
             clipboardScope.launch(Dispatchers.IO) {
                 runCatching {
                     context.contentResolver.openOutputStream(uri)?.use { it.write(data) }
+                        ?: error("Unable to open backup destination")
+                }.onFailure { e ->
+                    viewModel.reportActionMessage("Backup export failed: ${e.message}")
                 }
             }
         }
@@ -96,14 +99,17 @@ fun SettingsScreen(
     ) { uri ->
         if (uri != null) {
             clipboardScope.launch {
-                val bytes = withContext(Dispatchers.IO) {
+                val result = withContext(Dispatchers.IO) {
                     runCatching {
                         context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                    }.getOrNull()
+                            ?: error("Unable to read selected backup file")
+                    }
                 }
-                if (bytes != null) {
+                result.onSuccess { bytes ->
                     backupPassphrase = ""
                     pendingImportBytes = bytes
+                }.onFailure { e ->
+                    viewModel.reportActionMessage("Backup import failed: ${e.message}")
                 }
             }
         }

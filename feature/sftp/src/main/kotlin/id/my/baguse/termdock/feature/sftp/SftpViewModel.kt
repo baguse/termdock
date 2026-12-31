@@ -481,6 +481,10 @@ class SftpViewModel(
         }
     }
 
+    fun reportError(message: String) {
+        _uiState.update { it.copy(errorMessage = message) }
+    }
+
     fun openRemoteEditor(entry: RemoteFileEntry) {
         if (entry.isDirectory) return
         if (entry.sizeBytes > MAX_EDITOR_FILE_BYTES) {
