@@ -111,17 +111,24 @@ class WorkspaceSessionCoordinator(
         }
         networkCallback = null
         connectivityManager = null
-        runtimes.values.forEach { runtime ->
+        val snapshot = runtimes.values.toList()
+        runtimes.clear()
+        snapshot.forEach { runtime ->
             runtime.connectJob?.cancel()
             runtime.reconnectJob?.cancel()
-            runtime.ioJobs.forEach { it.cancel() }
-            runtime.forwards.forEach { runCatching { it.close() } }
-            runCatching { runtime.localPty?.close() }
-            runCatching { runtime.shell?.close() }
             runtime.adapter.close()
         }
-        runtimes.clear()
         scope.coroutineContext[Job]?.cancel()
+        if (snapshot.isNotEmpty()) {
+            val cleanupScope = CoroutineScope(SupervisorJob() + dispatchers.io)
+            cleanupScope.launch {
+                try {
+                    snapshot.forEach { cleanupRuntimeIo(it) }
+                } finally {
+                    cleanupScope.coroutineContext[Job]?.cancel()
+                }
+            }
+        }
     }
 
     private fun reconnectDroppedPanes() {
