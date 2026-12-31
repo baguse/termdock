@@ -84,6 +84,7 @@ class WorkspaceViewModel(
 ) : ViewModel() {
 
     private val localUi = MutableStateFlow(LocalUiState())
+    private var terminalSearchJob: kotlinx.coroutines.Job? = null
 
     private data class LocalUiState(
         val activeWorkspaceId: String? = null,
@@ -307,21 +308,26 @@ class WorkspaceViewModel(
 
     fun searchFocusedTerminal(query: String, caseSensitive: Boolean) {
         val focused = focusedPaneId() ?: return
-        val matches = coordinator.searchPane(focused, query, caseSensitive)
-        localUi.update { it.copy(terminalSearchMatches = matches) }
+        terminalSearchJob?.cancel()
+        terminalSearchJob = viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val matches = coordinator.searchPane(focused, query, caseSensitive)
+            localUi.update { it.copy(terminalSearchMatches = matches) }
+        }
     }
 
     fun openCopyOutputDialog() {
         val focused = focusedPaneId() ?: return
-        val text = coordinator.getPaneTranscript(focused)
-        val urls = coordinator.getPaneUrls(focused)
-        localUi.update {
-            it.copy(
-                showCopyOutputDialog = true,
-                showCommandPalette = false,
-                copyOutputText = text,
-                copyOutputUrls = urls,
-            )
+        viewModelScope.launch(kotlinx.coroutines.Dispatchers.Default) {
+            val text = coordinator.getPaneTranscript(focused)
+            val urls = coordinator.getPaneUrls(focused)
+            localUi.update {
+                it.copy(
+                    showCopyOutputDialog = true,
+                    showCommandPalette = false,
+                    copyOutputText = text,
+                    copyOutputUrls = urls,
+                )
+            }
         }
     }
 
