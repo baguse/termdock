@@ -136,6 +136,7 @@ fun HomeScreen(
     if (showMultiExec) {
         MultiExecDialog(
             servers = state.allServers,
+            groups = state.groups,
             results = state.multiExecResults,
             isRunning = state.isMultiExecRunning,
             onRun = viewModel::runMultiServerCommand,
@@ -548,23 +549,17 @@ private fun FilterChip(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
-    }
+    id.my.baguse.termdock.core.designsystem.TermdockChip(
+        label = label,
+        active = selected,
+        onClick = onClick,
+    )
 }
 
 @Composable
 private fun MultiExecDialog(
     servers: List<SshConnectionProfile>,
+    groups: List<ServerGroup>,
     results: List<MultiExecResult>,
     isRunning: Boolean,
     onRun: (Set<String>, String) -> Unit,
@@ -583,6 +578,19 @@ private fun MultiExecDialog(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Text("Select target servers:", style = MaterialTheme.typography.titleMedium)
+                Row(
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    HomeChip("All") { selectedIds = servers.map { it.id }.toSet() }
+                    HomeChip("Clear") { selectedIds = emptySet() }
+                    groups.forEach { group ->
+                        val groupServerIds = servers.filter { it.groupId == group.id }.map { it.id }.toSet()
+                        if (groupServerIds.isNotEmpty()) {
+                            HomeChip("+ ${group.name}") { selectedIds = selectedIds + groupServerIds }
+                        }
+                    }
+                }
                 servers.forEach { server ->
                     val selected = server.id in selectedIds
                     FilterChip(
