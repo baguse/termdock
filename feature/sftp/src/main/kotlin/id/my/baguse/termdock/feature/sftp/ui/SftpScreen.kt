@@ -462,7 +462,7 @@ fun SftpScreen(
                                     onUpload = viewModel::enqueueUpload,
                                     onBatchUpload = viewModel::batchUpload,
                                     onExport = {
-                                        exportLocalTarget = it.file
+                                        exportLocalTargetPath = it.file.absolutePath
                                         exportLocalLauncher.launch(it.name)
                                     },
                                     onDelete = { deleteLocalTarget = it },

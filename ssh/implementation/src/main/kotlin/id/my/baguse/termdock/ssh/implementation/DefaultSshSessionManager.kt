@@ -174,6 +174,7 @@ class DefaultSshSessionManager(
             publishSnapshots()
             session
         }
+    }
 
     override suspend fun disconnect(sessionId: String) {
         val session = sessions.remove(sessionId) ?: return
