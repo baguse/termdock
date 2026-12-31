@@ -156,5 +156,7 @@ interface HostKeyVerifier {
 
     fun observeKnownHosts(): Flow<List<TrustedHost>> = emptyFlow()
 
+    suspend fun findKnownAlgorithms(hostname: String, port: Int): List<String> = emptyList()
+
     suspend fun removeKnownHost(hostname: String, port: Int) {}
 }

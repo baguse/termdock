@@ -56,5 +56,6 @@ internal class SshjHostKeyVerifierAdapter(
         }
     }
 
-    override fun findExistingAlgorithms(hostname: String, port: Int): List<String> = emptyList()
+    override fun findExistingAlgorithms(hostname: String, port: Int): List<String> =
+        runBlocking { delegate.findKnownAlgorithms(hostname, port) }
 }

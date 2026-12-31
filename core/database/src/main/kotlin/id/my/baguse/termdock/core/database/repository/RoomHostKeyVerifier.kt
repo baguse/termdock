@@ -21,15 +21,18 @@ internal class RoomHostKeyVerifier(
         val existing = dao.getKnownHost(hostname, port)
             ?: return HostKeyVerificationResult.UnknownHost(fingerprint = fingerprint, algorithm = algorithm)
 
-        return if (existing.fingerprint == fingerprint) {
+        return if (existing.algorithm == algorithm && existing.fingerprint == fingerprint) {
             HostKeyVerificationResult.Trusted
         } else {
             HostKeyVerificationResult.Mismatch(
-                expectedFingerprint = existing.fingerprint,
-                actualFingerprint = fingerprint,
+                expectedFingerprint = "${existing.algorithm} ${existing.fingerprint}",
+                actualFingerprint = "$algorithm $fingerprint",
             )
         }
     }
+
+    override suspend fun findKnownAlgorithms(hostname: String, port: Int): List<String> =
+        listOfNotNull(dao.getKnownHost(hostname, port)?.algorithm)
 
     override suspend fun trustHost(
         hostname: String,
