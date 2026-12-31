@@ -191,22 +191,34 @@ class TermlibTerminalAdapter(
     }
 
     override fun sendKey(key: TerminalKey, modifiers: TerminalModifiers) {
+        val xtermMod = when {
+            modifiers.ctrl && modifiers.alt -> ";7"
+            modifiers.ctrl -> ";5"
+            modifiers.alt -> ";3"
+            else -> ""
+        }
         val seq: ByteArray = when (key) {
             TerminalKey.ESCAPE -> byteArrayOf(0x1B)
             TerminalKey.TAB -> byteArrayOf(0x09)
             TerminalKey.ENTER -> byteArrayOf(0x0D)
-            TerminalKey.BACKSPACE -> byteArrayOf(0x7F)
-            TerminalKey.DELETE -> "\u001B[3~".toByteArray()
-            TerminalKey.ARROW_UP -> "\u001B[A".toByteArray()
-            TerminalKey.ARROW_DOWN -> "\u001B[B".toByteArray()
-            TerminalKey.ARROW_RIGHT -> "\u001B[C".toByteArray()
-            TerminalKey.ARROW_LEFT -> "\u001B[D".toByteArray()
-            TerminalKey.HOME -> "\u001B[H".toByteArray()
-            TerminalKey.END -> "\u001B[F".toByteArray()
-            TerminalKey.PAGE_UP -> "\u001B[5~".toByteArray()
-            TerminalKey.PAGE_DOWN -> "\u001B[6~".toByteArray()
+            TerminalKey.BACKSPACE -> if (modifiers.ctrl) byteArrayOf(0x08) else byteArrayOf(0x7F)
+            TerminalKey.DELETE -> "\u001B[3$xtermMod~".toByteArray()
+            TerminalKey.ARROW_UP -> if (xtermMod.isEmpty()) "\u001B[A".toByteArray() else "\u001B[1${xtermMod}A".toByteArray()
+            TerminalKey.ARROW_DOWN -> if (xtermMod.isEmpty()) "\u001B[B".toByteArray() else "\u001B[1${xtermMod}B".toByteArray()
+            TerminalKey.ARROW_RIGHT -> if (xtermMod.isEmpty()) "\u001B[C".toByteArray() else "\u001B[1${xtermMod}C".toByteArray()
+            TerminalKey.ARROW_LEFT -> if (xtermMod.isEmpty()) "\u001B[D".toByteArray() else "\u001B[1${xtermMod}D".toByteArray()
+            TerminalKey.HOME -> if (xtermMod.isEmpty()) "\u001B[H".toByteArray() else "\u001B[1${xtermMod}H".toByteArray()
+            TerminalKey.END -> if (xtermMod.isEmpty()) "\u001B[F".toByteArray() else "\u001B[1${xtermMod}F".toByteArray()
+            TerminalKey.PAGE_UP -> "\u001B[5$xtermMod~".toByteArray()
+            TerminalKey.PAGE_DOWN -> "\u001B[6$xtermMod~".toByteArray()
         }
-        if (modifiers.alt && key != TerminalKey.ESCAPE) {
+        val altAlreadyEncoded = xtermMod.isNotEmpty() && key !in setOf(
+            TerminalKey.ESCAPE,
+            TerminalKey.TAB,
+            TerminalKey.ENTER,
+            TerminalKey.BACKSPACE,
+        )
+        if (modifiers.alt && key != TerminalKey.ESCAPE && !altAlreadyEncoded) {
             _outgoingBytes.tryEmit(byteArrayOf(0x1B) + seq)
         } else {
             _outgoingBytes.tryEmit(seq)

@@ -71,6 +71,7 @@ class WorkspaceSessionCoordinator(
         var ioJobs: List<Job> = emptyList(),
         val forwards: MutableList<ActivePortForward> = CopyOnWriteArrayList(),
         val lifecycleMutex: Mutex = Mutex(),
+        val stdinLock: Any = Any(),
     )
 
     @Volatile
@@ -175,8 +176,10 @@ class WorkspaceSessionCoordinator(
         val out = runtime.shell?.stdin ?: runtime.localPty?.stdin ?: return
         scope.launch(dispatchers.io) {
             runCatching {
-                out.write(command.toByteArray(Charsets.UTF_8))
-                out.flush()
+                synchronized(runtime.stdinLock) {
+                    out.write(command.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                }
             }
         }
     }
@@ -419,14 +422,16 @@ class WorkspaceSessionCoordinator(
                     bytes
                 }
                 val targets = if (broadcastTargets.isNotEmpty() && paneId in broadcastTargets) {
-                    broadcastTargets.mapNotNull { runtimes[it]?.shell }
+                    broadcastTargets.mapNotNull { id -> runtimes[id]?.let { rt -> rt.shell?.let { rt to it } } }
                 } else {
-                    listOf(shell)
+                    listOf(runtime to shell)
                 }
-                targets.forEach { targetShell ->
+                targets.forEach { (targetRuntime, targetShell) ->
                     runCatching {
-                        targetShell.stdin.write(payload)
-                        targetShell.stdin.flush()
+                        synchronized(targetRuntime.stdinLock) {
+                            targetShell.stdin.write(payload)
+                            targetShell.stdin.flush()
+                        }
                         if (android.util.Log.isLoggable("TermdockIO", android.util.Log.DEBUG)) {
                             android.util.Log.d("TermdockIO", "SSH stdin wrote ${payload.size}B pane=$paneId")
                         }
@@ -498,8 +503,10 @@ class WorkspaceSessionCoordinator(
                     bytes
                 }
                 runCatching {
-                    pty.stdin.write(payload)
-                    pty.stdin.flush()
+                    synchronized(runtime.stdinLock) {
+                        pty.stdin.write(payload)
+                        pty.stdin.flush()
+                    }
                 }.onFailure { e ->
                     ConnectionLogBuffer.log("Terminal", "Local PTY stdin write failed: ${e.message}")
                 }
