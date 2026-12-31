@@ -84,6 +84,7 @@ class WorkspaceViewModel(
 ) : ViewModel() {
 
     private val localUi = MutableStateFlow(LocalUiState())
+    private val workspaceMutex = kotlinx.coroutines.sync.Mutex()
     private var terminalSearchJob: kotlinx.coroutines.Job? = null
 
     private data class LocalUiState(
@@ -835,10 +836,20 @@ class WorkspaceViewModel(
     }
 
     private fun updateWorkspace(transform: (Workspace) -> Workspace) {
-        val current = uiState.value.workspace ?: return
-        val updated = transform(current)
+        val activeId = localUi.value.activeWorkspaceId ?: uiState.value.workspace?.id
         viewModelScope.launch {
-            workspaceRepository.upsertWorkspace(updated)
+            workspaceMutex.lock()
+            try {
+                val current = (activeId?.let { workspaceRepository.getWorkspace(it) })
+                    ?: uiState.value.workspace
+                    ?: return@launch
+                val updated = transform(current)
+                if (updated != current) {
+                    workspaceRepository.upsertWorkspace(updated)
+                }
+            } finally {
+                workspaceMutex.unlock()
+            }
         }
     }
 }
