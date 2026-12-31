@@ -159,7 +159,6 @@ class DirectSshPocViewModel(
                 }
             } finally {
                 passwordBytes.fill(0)
-            } finally {
                 credentialStore.deleteSecret(credId)
             }
         }
