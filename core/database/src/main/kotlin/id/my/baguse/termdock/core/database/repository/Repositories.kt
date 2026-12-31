@@ -22,8 +22,11 @@ import id.my.baguse.termdock.domain.workspace.SnippetRepository
 import id.my.baguse.termdock.domain.workspace.Workspace
 import id.my.baguse.termdock.domain.workspace.WorkspaceRepository
 import id.my.baguse.termdock.domain.workspace.WorkspaceTab
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 
 internal class RoomServerRepository(
@@ -32,18 +35,23 @@ internal class RoomServerRepository(
 ) : ServerRepository {
 
     override fun observeServers(): Flow<List<SshConnectionProfile>> =
-        dao.observeServers().map { entities -> entities.map { it.toDomain() } }
+        dao.observeServers()
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
     override fun observeGroups(): Flow<List<ServerGroup>> =
         dao.observeGroups().map { entities ->
             entities.map { ServerGroup(id = it.id, name = it.name, sortOrder = it.sortOrder) }
         }
 
-    override suspend fun getServer(id: String): SshConnectionProfile? =
-        dao.getServer(id)?.toDomain()
+    override suspend fun getServer(id: String): SshConnectionProfile? {
+        val entity = dao.getServer(id) ?: return null
+        return withContext(Dispatchers.Default) { entity.toDomain() }
+    }
 
     override suspend fun upsertServer(profile: SshConnectionProfile) {
-        dao.upsertServer(profile.toEntity())
+        val entity = withContext(Dispatchers.Default) { profile.toEntity() }
+        dao.upsertServer(entity)
     }
 
     override suspend fun deleteServer(id: String) {
@@ -103,13 +111,18 @@ internal class RoomWorkspaceRepository(
 ) : WorkspaceRepository {
 
     override fun observeWorkspaces(): Flow<List<Workspace>> =
-        dao.observeWorkspaces().map { entities -> entities.map { it.toDomain() } }
+        dao.observeWorkspaces()
+            .map { entities -> entities.map { it.toDomain() } }
+            .flowOn(Dispatchers.Default)
 
-    override suspend fun getWorkspace(id: String): Workspace? =
-        dao.getWorkspace(id)?.toDomain()
+    override suspend fun getWorkspace(id: String): Workspace? {
+        val entity = dao.getWorkspace(id) ?: return null
+        return withContext(Dispatchers.Default) { entity.toDomain() }
+    }
 
     override suspend fun upsertWorkspace(workspace: Workspace) {
-        dao.upsertWorkspace(workspace.toEntity())
+        val entity = withContext(Dispatchers.Default) { workspace.toEntity() }
+        dao.upsertWorkspace(entity)
     }
 
     override suspend fun deleteWorkspace(id: String) {
