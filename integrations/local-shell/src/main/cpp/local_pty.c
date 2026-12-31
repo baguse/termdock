@@ -17,7 +17,13 @@ Java_id_my_baguse_termdock_integrations_localshell_LocalPtyNative_spawnShell(
         jstring home_dir,
         jint cols,
         jint rows) {
-    const char *home_c = (*env)->GetStringUTFChars(env, home_dir, NULL);
+    const char *home_c = NULL;
+    if (home_dir != NULL) {
+        home_c = (*env)->GetStringUTFChars(env, home_dir, NULL);
+        if (home_c == NULL) {
+            return NULL;
+        }
+    }
 
     struct winsize ws;
     ws.ws_col = (unsigned short) (cols > 0 ? cols : 80);
@@ -45,14 +51,17 @@ Java_id_my_baguse_termdock_integrations_localshell_LocalPtyNative_spawnShell(
     int master_fd = -1;
     pid_t pid = forkpty(&master_fd, NULL, &tio, &ws);
     if (pid < 0) {
-        (*env)->ReleaseStringUTFChars(env, home_dir, home_c);
+        if (home_c != NULL) {
+            (*env)->ReleaseStringUTFChars(env, home_dir, home_c);
+        }
         return NULL;
     }
 
     if (pid == 0) {
         if (home_c != NULL && home_c[0] != '\0') {
-            chdir(home_c);
-            setenv("HOME", home_c, 1);
+            if (chdir(home_c) == 0) {
+                setenv("HOME", home_c, 1);
+            }
         }
         setenv("TERM", "xterm-256color", 1);
         char *const argv[] = {"/system/bin/sh", "-i", NULL};
@@ -60,7 +69,9 @@ Java_id_my_baguse_termdock_integrations_localshell_LocalPtyNative_spawnShell(
         _exit(127);
     }
 
-    (*env)->ReleaseStringUTFChars(env, home_dir, home_c);
+    if (home_c != NULL) {
+        (*env)->ReleaseStringUTFChars(env, home_dir, home_c);
+    }
 
     jint result[2] = {master_fd, (jint) pid};
     jintArray out = (*env)->NewIntArray(env, 2);
@@ -97,6 +108,14 @@ Java_id_my_baguse_termdock_integrations_localshell_LocalPtyNative_closePty(
     }
     if (pid > 0) {
         kill(pid, SIGHUP);
-        waitpid(pid, NULL, WNOHANG);
+        pid_t reaped = waitpid(pid, NULL, WNOHANG);
+        if (reaped == 0) {
+            usleep(50000);
+            reaped = waitpid(pid, NULL, WNOHANG);
+            if (reaped == 0) {
+                kill(pid, SIGKILL);
+                while (waitpid(pid, NULL, 0) < 0 && errno == EINTR) {}
+            }
+        }
     }
 }
