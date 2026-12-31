@@ -52,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import id.my.baguse.termdock.core.common.ExtraKeysPreset
 import id.my.baguse.termdock.core.common.TerminalColorTheme
 import id.my.baguse.termdock.core.designsystem.PasswordOutlinedTextField
 import id.my.baguse.termdock.domain.connection.SshKeyMetadata
@@ -407,25 +408,14 @@ fun SettingsScreen(
                                 .horizontalScroll(rememberScrollState()),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            listOf(
-                                "DEFAULT" to "Default",
-                                "CODING" to "Coding ({ } [ ] ~)",
-                                "SYSADMIN" to "Sysadmin (&& > |)",
-                                "MINIMAL" to "Minimal",
-                            ).forEach { (id, label) ->
-                                val selected = state.preferences.extraKeysPreset == id
-                                Surface(
-                                    color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-                                    shape = RoundedCornerShape(8.dp),
-                                    modifier = Modifier.clickable { viewModel.setExtraKeysPreset(id) },
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (selected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    )
-                                }
+                            ExtraKeysPreset.entries.forEach { preset ->
+                                val selected = state.preferences.extraKeysPreset == preset.id
+                                id.my.baguse.termdock.core.designsystem.TermdockChip(
+                                    label = preset.label,
+                                    active = selected,
+                                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 8.dp),
+                                    onClick = { viewModel.setExtraKeysPreset(preset.id) },
+                                )
                             }
                         }
                     }

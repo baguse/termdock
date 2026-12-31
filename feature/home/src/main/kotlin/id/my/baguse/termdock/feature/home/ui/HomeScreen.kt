@@ -665,15 +665,10 @@ private fun HomeChip(
     label: String,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-        )
-    }
+    id.my.baguse.termdock.core.designsystem.TermdockChip(
+        label = label,
+        active = false,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+        onClick = onClick,
+    )
 }

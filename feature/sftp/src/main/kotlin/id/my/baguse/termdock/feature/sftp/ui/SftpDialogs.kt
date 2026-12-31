@@ -122,18 +122,12 @@ internal fun SmallActionChip(
     active: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Surface(
-        color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        shape = MaterialTheme.shapes.small,
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-        )
-    }
+    id.my.baguse.termdock.core.designsystem.TermdockChip(
+        label = label,
+        active = active,
+        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 8.dp, vertical = 4.dp),
+        onClick = onClick,
+    )
 }
 
 internal fun formatBytes(bytes: Long): String {

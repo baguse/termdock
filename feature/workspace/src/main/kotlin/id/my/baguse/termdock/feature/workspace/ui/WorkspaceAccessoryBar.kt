@@ -26,6 +26,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.unit.dp
+import id.my.baguse.termdock.core.common.ExtraKeysPreset
+import id.my.baguse.termdock.core.designsystem.TermdockChip
 import id.my.baguse.termdock.domain.workspace.CommandSnippet
 import id.my.baguse.termdock.terminal.api.TerminalKey
 
@@ -92,9 +94,10 @@ internal fun TerminalAccessoryBar(
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
+            val preset = ExtraKeysPreset.fromId(extraKeysPreset)
             AccessoryChip("ESC", false) { performHaptic(); onKey(TerminalKey.ESCAPE) }
             AccessoryChip("CTRL", ctrlActive) { performHaptic(); onToggleCtrl() }
-            if (extraKeysPreset != "MINIMAL") {
+            if (preset.showExtendedKeys) {
                 AccessoryChip("ALT", altActive) { performHaptic(); onToggleAlt() }
             }
             AccessoryChip("TAB", false) { performHaptic(); onKey(TerminalKey.TAB) }
@@ -108,24 +111,10 @@ internal fun TerminalAccessoryBar(
             if (snippets.isNotEmpty()) {
                 AccessoryChip("SNIPPETS", showSnippets) { performHaptic(); showSnippets = !showSnippets }
             }
-            when (extraKeysPreset) {
-                "CODING" -> {
-                    listOf("~", "/", "-", "|", "{", "}", "[", "]", "(", ")", "=", "$").forEach { sym ->
-                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
-                    }
-                }
-                "SYSADMIN" -> {
-                    listOf("|", "&&", ">", "~", "/", "-").forEach { sym ->
-                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
-                    }
-                }
-                "DEFAULT" -> {
-                    listOf("/", "-", "|").forEach { sym ->
-                        AccessoryChip(sym, false) { performHaptic(); onText(sym) }
-                    }
-                }
+            preset.symbols.forEach { sym ->
+                AccessoryChip(sym, false) { performHaptic(); onText(sym) }
             }
-            if (extraKeysPreset != "MINIMAL") {
+            if (preset.showExtendedKeys) {
                 AccessoryChip("HOME", false) { performHaptic(); onKey(TerminalKey.HOME) }
                 AccessoryChip("END", false) { performHaptic(); onKey(TerminalKey.END) }
                 AccessoryChip("PGUP", false) { performHaptic(); onKey(TerminalKey.PAGE_UP) }
@@ -141,24 +130,5 @@ internal fun AccessoryChip(
     active: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceVariant,
-        label = "chipBg",
-    )
-    val fg by animateColorAsState(
-        targetValue = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface,
-        label = "chipFg",
-    )
-    Surface(
-        color = bg,
-        shape = RoundedCornerShape(6.dp),
-        modifier = Modifier.clickable(onClick = onClick),
-    ) {
-        Text(
-            text = label,
-            color = fg,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-        )
-    }
+    TermdockChip(label = label, active = active, onClick = onClick)
 }
