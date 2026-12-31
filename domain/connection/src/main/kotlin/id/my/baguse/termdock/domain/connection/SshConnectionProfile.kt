@@ -71,6 +71,21 @@ sealed interface TransportConfig {
 }
 
 @Serializable
+data class PortForwardPreset(
+    val id: String,
+    val mode: String,
+    val bindPort: Int,
+    val destHost: String = "127.0.0.1",
+    val destPort: Int = 0,
+) {
+    fun label(): String = when (mode) {
+        "D" -> "D :$bindPort"
+        "R" -> "R :$bindPort → $destHost:$destPort"
+        else -> "L :$bindPort → $destHost:$destPort"
+    }
+}
+
+@Serializable
 data class TerminalSettings(
     val fontSizeSp: Float = 13f,
     val fontFamily: String = "monospace",
@@ -78,6 +93,7 @@ data class TerminalSettings(
     val cursorBlinking: Boolean = true,
     val themeId: String = "dark-high-contrast",
     val startupCommand: String? = null,
+    val portForwardPresets: List<PortForwardPreset> = emptyList(),
 )
 
 data class ServerGroup(

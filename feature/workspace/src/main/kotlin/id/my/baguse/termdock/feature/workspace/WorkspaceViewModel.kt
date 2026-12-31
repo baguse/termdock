@@ -311,6 +311,53 @@ class WorkspaceViewModel(
         coordinator.stopForward(focused, forwardId)
     }
 
+    fun savePortForwardPreset(mode: String, bindPort: Int, destHost: String, destPort: Int) {
+        val focused = focusedPaneId() ?: return
+        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverId ?: return
+        viewModelScope.launch {
+            val server = serverRepository.getServer(serverId) ?: return@launch
+            val settings = server.terminalSettings ?: id.my.baguse.termdock.domain.connection.TerminalSettings()
+            val preset = id.my.baguse.termdock.domain.connection.PortForwardPreset(
+                id = UUID.randomUUID().toString(),
+                mode = mode,
+                bindPort = bindPort,
+                destHost = destHost,
+                destPort = destPort,
+            )
+            serverRepository.upsertServer(
+                server.copy(
+                    terminalSettings = settings.copy(portForwardPresets = settings.portForwardPresets + preset),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    fun deletePortForwardPreset(presetId: String) {
+        val focused = focusedPaneId() ?: return
+        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverId ?: return
+        viewModelScope.launch {
+            val server = serverRepository.getServer(serverId) ?: return@launch
+            val settings = server.terminalSettings ?: return@launch
+            serverRepository.upsertServer(
+                server.copy(
+                    terminalSettings = settings.copy(
+                        portForwardPresets = settings.portForwardPresets.filterNot { it.id == presetId },
+                    ),
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            )
+        }
+    }
+
+    fun launchPortForwardPreset(preset: id.my.baguse.termdock.domain.connection.PortForwardPreset) {
+        when (preset.mode) {
+            "D" -> startDynamicForward(preset.bindPort)
+            "R" -> startRemoteForward(preset.bindPort, preset.destHost, preset.destPort)
+            else -> startLocalForward(preset.bindPort, preset.destHost, preset.destPort)
+        }
+    }
+
     fun closeActiveTab() {
         val activeId = uiState.value.workspace?.activeTabId ?: return
         closeTab(activeId)

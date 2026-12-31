@@ -108,9 +108,14 @@ private fun sharePlainText(
 @Composable
 internal fun TunnelsDialog(
     forwards: List<ActivePortForward>,
+    presets: List<id.my.baguse.termdock.domain.connection.PortForwardPreset> = emptyList(),
+    canSavePreset: Boolean = false,
     onStartLocalForward: (localPort: Int, remoteHost: String, remotePort: Int) -> Unit,
     onStartRemoteForward: (remotePort: Int, localHost: String, localPort: Int) -> Unit,
     onStartDynamicForward: (localPort: Int) -> Unit,
+    onSavePreset: (mode: String, bindPort: Int, destHost: String, destPort: Int) -> Unit = { _, _, _, _ -> },
+    onDeletePreset: (String) -> Unit = {},
+    onLaunchPreset: (id.my.baguse.termdock.domain.connection.PortForwardPreset) -> Unit = {},
     onStopForward: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -145,6 +150,24 @@ internal fun TunnelsDialog(
                     }
                     AccessoryChip("+SOCKS 1080", false) {
                         onStartDynamicForward(1080)
+                    }
+                }
+                if (presets.isNotEmpty()) {
+                    Text("Saved Presets", style = MaterialTheme.typography.titleSmall)
+                    presets.forEach { preset ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = preset.label(),
+                                style = MaterialTheme.typography.labelMedium,
+                                modifier = Modifier.weight(1f),
+                            )
+                            TextButton(onClick = { onLaunchPreset(preset) }) { Text("Start") }
+                            TextButton(onClick = { onDeletePreset(preset.id) }) { Text("Remove") }
+                        }
                     }
                 }
                 if (forwards.isEmpty()) {
@@ -214,21 +237,34 @@ internal fun TunnelsDialog(
             }
         },
         confirmButton = {
-            Button(
-                onClick = {
-                    val p1 = port1.toIntOrNull() ?: return@Button
-                    when (mode) {
-                        "D" -> onStartDynamicForward(p1)
-                        "R" -> port2.toIntOrNull()?.let { p2 ->
-                            if (destHost.isNotBlank()) onStartRemoteForward(p1, destHost.trim(), p2)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (canSavePreset) {
+                    TextButton(
+                        onClick = {
+                            val p1 = port1.toIntOrNull() ?: return@TextButton
+                            val p2 = port2.toIntOrNull() ?: 0
+                            if (mode == "D" || (destHost.isNotBlank() && p2 > 0)) {
+                                onSavePreset(mode, p1, destHost.trim(), p2)
+                            }
+                        },
+                    ) { Text("Save Preset") }
+                }
+                Button(
+                    onClick = {
+                        val p1 = port1.toIntOrNull() ?: return@Button
+                        when (mode) {
+                            "D" -> onStartDynamicForward(p1)
+                            "R" -> port2.toIntOrNull()?.let { p2 ->
+                                if (destHost.isNotBlank()) onStartRemoteForward(p1, destHost.trim(), p2)
+                            }
+                            else -> port2.toIntOrNull()?.let { p2 ->
+                                if (destHost.isNotBlank()) onStartLocalForward(p1, destHost.trim(), p2)
+                            }
                         }
-                        else -> port2.toIntOrNull()?.let { p2 ->
-                            if (destHost.isNotBlank()) onStartLocalForward(p1, destHost.trim(), p2)
-                        }
-                    }
-                },
-            ) {
-                Text("Start Tunnel")
+                    },
+                ) {
+                    Text("Start Tunnel")
+                }
             }
         },
         dismissButton = {

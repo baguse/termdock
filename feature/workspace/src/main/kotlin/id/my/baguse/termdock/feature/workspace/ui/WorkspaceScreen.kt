@@ -157,11 +157,20 @@ fun WorkspaceScreen(
     }
 
     if (state.showTunnelsDialog) {
+        val focusedServerId = focusedPaneId?.let { pid ->
+            activeTab?.let { PaneTreeOps.findPane(it.rootPane, pid) }?.serverId
+        }
+        val focusedServer = focusedServerId?.let { sid -> state.servers.firstOrNull { it.id == sid } }
         TunnelsDialog(
             forwards = focusedPaneId?.let { state.activeForwards[it] }.orEmpty(),
+            presets = focusedServer?.terminalSettings?.portForwardPresets.orEmpty(),
+            canSavePreset = focusedServer != null,
             onStartLocalForward = viewModel::startLocalForward,
             onStartRemoteForward = viewModel::startRemoteForward,
             onStartDynamicForward = viewModel::startDynamicForward,
+            onSavePreset = viewModel::savePortForwardPreset,
+            onDeletePreset = viewModel::deletePortForwardPreset,
+            onLaunchPreset = viewModel::launchPortForwardPreset,
             onStopForward = viewModel::stopForward,
             onDismiss = viewModel::dismissTunnelsDialog,
         )
