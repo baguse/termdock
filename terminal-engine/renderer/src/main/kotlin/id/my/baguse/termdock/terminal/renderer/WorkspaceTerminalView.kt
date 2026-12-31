@@ -74,11 +74,12 @@ fun WorkspaceTerminalView(
                 ?.setPrimaryClip(clip)
         }
         adapter.onPasteFromClipboardCallback = {
-            val clip = view?.context?.getSystemService(ClipboardManager::class.java)
-                ?.primaryClip
-                ?.getItemAt(0)
-                ?.coerceToText(view.context)
-                ?.toString()
+            val primaryClip = view?.context?.getSystemService(ClipboardManager::class.java)?.primaryClip
+            val clip = if (primaryClip != null && primaryClip.itemCount > 0) {
+                primaryClip.getItemAt(0).coerceToText(view.context)?.toString()
+            } else {
+                null
+            }
             if (!clip.isNullOrEmpty()) {
                 adapter.sendText(clip)
             }

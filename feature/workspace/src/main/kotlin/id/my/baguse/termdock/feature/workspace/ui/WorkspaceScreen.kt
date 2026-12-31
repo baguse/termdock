@@ -314,7 +314,12 @@ fun WorkspaceScreen(
                         }
                         event.isShiftPressed && event.key == Key.V -> {
                             clipboardScope.launch {
-                                val text = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
+                                val data = clipboard.getClipEntry()?.clipData
+                                val text = if (data != null && data.itemCount > 0) {
+                                    data.getItemAt(0)?.text?.toString()
+                                } else {
+                                    null
+                                }
                                 if (text != null) viewModel.pasteText(text)
                             }
                             true
@@ -446,7 +451,12 @@ fun WorkspaceScreen(
                     onCopyOutput = viewModel::openCopyOutputDialog,
                     onPaste = {
                         clipboardScope.launch {
-                            val text = clipboard.getClipEntry()?.clipData?.getItemAt(0)?.text?.toString()
+                            val data = clipboard.getClipEntry()?.clipData
+                            val text = if (data != null && data.itemCount > 0) {
+                                data.getItemAt(0)?.text?.toString()
+                            } else {
+                                null
+                            }
                             if (text != null) viewModel.pasteText(text)
                         }
                     },
