@@ -1,6 +1,8 @@
 package id.my.baguse.termdock.feature.workspace.ui
 
 import android.content.Intent
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -90,6 +92,11 @@ fun PaneTreeView(
         is PaneNode.Terminal -> {
             val isFocused = node.paneId == focusedPaneId
             val state = paneStates[node.paneId] ?: PaneConnectionState.Disconnected
+            val stableFocus = remember(node.paneId, onFocusPane) { { onFocusPane(node.paneId) } }
+            val stableConnect = remember(node.paneId, onConnectClick) { { onConnectClick(node.paneId) } }
+            val stableCancel = remember(node.paneId, onCancelConnectClick) { { onCancelConnectClick(node.paneId) } }
+            val stableDisconnect = remember(node.paneId, onDisconnectClick) { { onDisconnectClick(node.paneId) } }
+            val stableClose = remember(node.paneId, onClosePaneClick) { { onClosePaneClick(node.paneId) } }
             TerminalPaneCard(
                 pane = node,
                 isFocused = isFocused,
@@ -100,11 +107,11 @@ fun PaneTreeView(
                 darkTheme = darkTheme,
                 terminalBgColor = terminalBgColor,
                 terminalFgColor = terminalFgColor,
-                onFocus = { onFocusPane(node.paneId) },
-                onConnectClick = { onConnectClick(node.paneId) },
-                onCancelConnectClick = { onCancelConnectClick(node.paneId) },
-                onDisconnectClick = { onDisconnectClick(node.paneId) },
-                onCloseClick = { onClosePaneClick(node.paneId) },
+                onFocus = stableFocus,
+                onConnectClick = stableConnect,
+                onCancelConnectClick = stableCancel,
+                onDisconnectClick = stableDisconnect,
+                onCloseClick = stableClose,
                 onViewLogsClick = onViewLogsClick,
                 modifier = modifier,
             )
@@ -369,8 +376,11 @@ private fun TerminalPaneCard(
         label = "paneBorder",
     )
     val adapter = remember(pane.paneId) { coordinator.getOrCreateTerminal(pane.paneId) }
-    val paneMetaMap by coordinator.paneMeta.collectAsState()
-    val meta = paneMetaMap[pane.paneId]
+    val meta by remember(pane.paneId, coordinator) {
+        coordinator.paneMeta
+            .map { it[pane.paneId] }
+            .distinctUntilChanged()
+    }.collectAsState(initial = null)
     val stableOnFocus = remember(pane.paneId, onFocus) { { onFocus() } }
 
     Column(
