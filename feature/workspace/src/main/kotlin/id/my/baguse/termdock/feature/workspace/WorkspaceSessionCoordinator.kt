@@ -75,6 +75,8 @@ class WorkspaceSessionCoordinator(
 
     @Volatile
     private var lastNetwork: Network? = null
+    private var connectivityManager: ConnectivityManager? = null
+    private var networkCallback: ConnectivityManager.NetworkCallback? = null
 
     init {
         if (context != null) {
@@ -84,20 +86,30 @@ class WorkspaceSessionCoordinator(
 
     private fun registerNetworkCallback(appContext: Context) {
         val cm = appContext.getSystemService(ConnectivityManager::class.java) ?: return
-        runCatching {
-            cm.registerDefaultNetworkCallback(
-                object : ConnectivityManager.NetworkCallback() {
-                    override fun onAvailable(network: Network) {
-                        val previous = lastNetwork
-                        lastNetwork = network
-                        if (previous != null && previous != network) {
-                            ConnectionLogBuffer.log("Network", "Default network changed; checking disconnected SSH panes")
-                            reconnectDroppedPanes()
-                        }
-                    }
-                },
-            )
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            override fun onAvailable(network: Network) {
+                val previous = lastNetwork
+                lastNetwork = network
+                if (previous != null && previous != network) {
+                    ConnectionLogBuffer.log("Network", "Default network changed; checking disconnected SSH panes")
+                    reconnectDroppedPanes()
+                }
+            }
         }
+        runCatching {
+            cm.registerDefaultNetworkCallback(callback)
+            connectivityManager = cm
+            networkCallback = callback
+        }
+    }
+
+    fun close() {
+        networkCallback?.let { cb ->
+            runCatching { connectivityManager?.unregisterNetworkCallback(cb) }
+        }
+        networkCallback = null
+        connectivityManager = null
+        scope.coroutineContext[Job]?.cancel()
     }
 
     private fun reconnectDroppedPanes() {

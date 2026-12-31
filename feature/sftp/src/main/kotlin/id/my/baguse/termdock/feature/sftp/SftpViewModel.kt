@@ -691,12 +691,18 @@ class SftpViewModel(
 
     override fun onCleared() {
         super.onCleared()
+        attachJob?.cancel()
         transferJobs.values.forEach { it.cancel() }
         val channel = sftpChannel
         sftpChannel = null
         if (channel != null) {
-            CoroutineScope(dispatchers.io).launch {
-                runCatching { channel.close() }
+            val cleanupScope = CoroutineScope(dispatchers.io)
+            cleanupScope.launch {
+                try {
+                    runCatching { channel.close() }
+                } finally {
+                    cleanupScope.coroutineContext[Job]?.cancel()
+                }
             }
         }
     }
