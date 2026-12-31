@@ -45,6 +45,8 @@ fun WorkspaceTerminalView(
     showSoftKeyboard: Boolean = true,
     onTerminalTap: () -> Unit = {},
 ) {
+    val bgArgb = backgroundColor.toArgb()
+    val fgArgb = foregroundColor.toArgb()
     val latestOnTap by rememberUpdatedState(onTerminalTap)
     val latestAdapter by rememberUpdatedState(adapter)
     val latestBgArgb by rememberUpdatedState(bgArgb)
@@ -54,9 +56,6 @@ fun WorkspaceTerminalView(
     var lastBgArgb by remember { mutableStateOf<Int?>(null) }
     var lastFgArgb by remember { mutableStateOf<Int?>(null) }
     var lastTextSizePx by remember { mutableStateOf<Int?>(null) }
-
-    val bgArgb = backgroundColor.toArgb()
-    val fgArgb = foregroundColor.toArgb()
 
     DisposableEffect(adapter, terminalViewRef) {
         val view = terminalViewRef

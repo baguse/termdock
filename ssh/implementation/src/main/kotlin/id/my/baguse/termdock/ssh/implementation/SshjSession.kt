@@ -15,7 +15,9 @@ import id.my.baguse.termdock.transport.api.TransportState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -104,9 +106,9 @@ internal class SshjSession(
         withContext(dispatchers.io) {
             client.startSession().use { sshSession ->
                 val cmd = sshSession.exec(command)
-                kotlinx.coroutines.coroutineScope {
-                    val outDeferred = kotlinx.coroutines.async { readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES) }
-                    val errDeferred = kotlinx.coroutines.async { readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES) }
+                coroutineScope {
+                    val outDeferred = async { readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES) }
+                    val errDeferred = async { readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES) }
                     cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
                     CommandExecResult(
                         exitCode = cmd.exitStatus ?: -1,
