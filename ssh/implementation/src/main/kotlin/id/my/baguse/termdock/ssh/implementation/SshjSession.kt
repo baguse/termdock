@@ -221,6 +221,7 @@ internal class SshjSession(
     private suspend fun handleDynamicSocks5Client(socket: Socket, tunnelScope: CoroutineScope) = withContext(dispatchers.io) {
         socket.use { sock ->
             runCatching {
+                sock.soTimeout = 15_000
                 val input = DataInputStream(sock.getInputStream())
                 val out = sock.getOutputStream()
                 val ver = input.readUnsignedByte()
@@ -245,6 +246,7 @@ internal class SshjSession(
                 val targetPort = (input.readUnsignedByte() shl 8) or input.readUnsignedByte()
 
                 val direct = client.newDirectConnection(targetHost, targetPort)
+                sock.soTimeout = 0
                 out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
                 out.flush()
 

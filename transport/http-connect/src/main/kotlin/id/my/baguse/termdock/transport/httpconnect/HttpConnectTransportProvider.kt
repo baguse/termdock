@@ -40,6 +40,7 @@ class HttpConnectTransportProvider(
             val socket = socketFactory()
             try {
                 socket.tcpNoDelay = true
+                socket.soTimeout = config.connectTimeoutMs.coerceAtLeast(1)
                 socket.connect(
                     InetSocketAddress(config.proxyHost, config.proxyPort),
                     config.connectTimeoutMs,
@@ -69,6 +70,7 @@ class HttpConnectTransportProvider(
                     )
                 }
 
+                socket.soTimeout = 0
                 HttpConnectSocketTransport(socket, dispatchers)
             } catch (e: SshException) {
                 runCatching { socket.close() }

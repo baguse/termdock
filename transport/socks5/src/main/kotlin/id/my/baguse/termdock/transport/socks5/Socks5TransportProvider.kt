@@ -40,6 +40,7 @@ class Socks5TransportProvider(
             val socket = socketFactory()
             try {
                 socket.tcpNoDelay = true
+                socket.soTimeout = config.connectTimeoutMs.coerceAtLeast(1)
                 socket.connect(
                     InetSocketAddress(config.proxyHost, config.proxyPort),
                     config.connectTimeoutMs,
@@ -99,6 +100,7 @@ class Socks5TransportProvider(
                 }
                 input.readNBytes(2) // BND.PORT
 
+                socket.soTimeout = 0
                 Socks5SocketTransport(socket, dispatchers)
             } catch (e: SshException) {
                 runCatching { socket.close() }
