@@ -105,18 +105,23 @@ internal class SshjSession(
 
     override suspend fun executeCommand(command: String, timeoutMs: Long): CommandExecResult =
         withContext(dispatchers.io) {
-            client.startSession().use { sshSession ->
-                val cmd = sshSession.exec(command)
-                coroutineScope {
-                    val outDeferred = async { readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES) }
-                    val errDeferred = async { readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES) }
-                    cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
-                    CommandExecResult(
-                        exitCode = cmd.exitStatus ?: -1,
-                        stdout = outDeferred.await(),
-                        stderr = errDeferred.await(),
-                    )
-                }
+            val sshSession = client.startSession()
+            val cmd = sshSession.exec(command)
+            val readerScope = CoroutineScope(SupervisorJob() + dispatchers.io)
+            val outDeferred = readerScope.async { readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES) }
+            val errDeferred = readerScope.async { readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES) }
+            try {
+                cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
+                val exitCode = cmd.exitStatus ?: -1
+                CommandExecResult(
+                    exitCode = exitCode,
+                    stdout = outDeferred.await(),
+                    stderr = errDeferred.await(),
+                )
+            } finally {
+                runCatching { cmd.close() }
+                runCatching { sshSession.close() }
+                readerScope.cancel()
             }
         }
 
@@ -250,12 +255,20 @@ internal class SshjSession(
                 out.write(byteArrayOf(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0))
                 out.flush()
 
-                val upJob = tunnelScope.launch {
-                    runCatching { input.copyTo(direct.outputStream) }
+                val cancelHandle = tunnelScope.coroutineContext[Job]?.invokeOnCompletion {
+                    runCatching { sock.close() }
+                    runCatching { direct.close() }
                 }
-                runCatching { direct.inputStream.copyTo(out) }
-                upJob.cancel()
-                runCatching { direct.close() }
+                try {
+                    val upJob = tunnelScope.launch {
+                        runCatching { input.copyTo(direct.outputStream) }
+                    }
+                    runCatching { direct.inputStream.copyTo(out) }
+                    upJob.cancel()
+                } finally {
+                    cancelHandle?.dispose()
+                    runCatching { direct.close() }
+                }
             }.onFailure { e ->
                 ConnectionLogBuffer.log("Forward", "SOCKS5 dynamic forward error: ${e.message}")
             }
