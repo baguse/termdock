@@ -420,15 +420,16 @@ private fun TerminalPaneCard(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                if (connectionState is PaneConnectionState.Connected && meta != null) {
+                val currentMeta = meta
+                if (connectionState is PaneConnectionState.Connected && currentMeta != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
                         shape = RoundedCornerShape(4.dp),
                     ) {
-                        val badge = if (meta.connectLatencyMs != null) {
-                            "${meta.transportLabel} · ${meta.connectLatencyMs}ms"
+                        val badge = if (currentMeta.connectLatencyMs != null) {
+                            "${currentMeta.transportLabel} · ${currentMeta.connectLatencyMs}ms"
                         } else {
-                            meta.transportLabel
+                            currentMeta.transportLabel
                         }
                         Text(
                             text = badge,
@@ -541,11 +542,12 @@ private fun TerminalPaneCard(
                                         )
                                     }
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        if (slowConnect && looksLikeTermux && termuxLaunchIntent != null) {
+                                        val launchIntent = termuxLaunchIntent
+                                        if (slowConnect && looksLikeTermux && launchIntent != null) {
                                             Button(
                                                 onClick = {
-                                                    termuxLaunchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                                                    runCatching { context.startActivity(termuxLaunchIntent) }
+                                                    launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                                    runCatching { context.startActivity(launchIntent) }
                                                 },
                                             ) {
                                                 Text("Open Termux")
