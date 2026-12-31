@@ -47,6 +47,7 @@ sealed interface PaneConnectionState {
 data class PaneConnectionMeta(
     val transportLabel: String,
     val connectLatencyMs: Long? = null,
+    val terminalTitle: String? = null,
 )
 
 /**
@@ -187,7 +188,16 @@ class WorkspaceSessionCoordinator(
 
     fun getOrCreateTerminal(paneId: String): TermuxTerminalAdapter =
         runtimes.computeIfAbsent(paneId) {
-            PaneRuntime(adapter = TermuxTerminalAdapter())
+            PaneRuntime(
+                adapter = TermuxTerminalAdapter().apply {
+                    onTitleChangedCallback = { title ->
+                        _paneMeta.update { map ->
+                            val existing = map[paneId] ?: return@update map
+                            if (existing.terminalTitle == title) map else map + (paneId to existing.copy(terminalTitle = title))
+                        }
+                    }
+                },
+            )
         }.adapter
 
     fun connectPane(paneId: String, profile: SshConnectionProfile) {

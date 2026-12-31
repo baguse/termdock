@@ -8,6 +8,7 @@ import android.graphics.Typeface
 import android.os.Build
 import android.os.PersistableBundle
 import android.util.TypedValue
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.inputmethod.InputMethodManager
@@ -43,11 +44,14 @@ fun WorkspaceTerminalView(
     isConnected: Boolean = false,
     keyboardEnabled: Boolean = true,
     showSoftKeyboard: Boolean = true,
+    onFontSizeChange: ((Float) -> Unit)? = null,
     onTerminalTap: () -> Unit = {},
 ) {
     val bgArgb = backgroundColor.toArgb()
     val fgArgb = foregroundColor.toArgb()
     val latestOnTap by rememberUpdatedState(onTerminalTap)
+    val latestOnFontSizeChange by rememberUpdatedState(onFontSizeChange)
+    val latestFontSizeSp by rememberUpdatedState(fontSizeSp)
     val latestAdapter by rememberUpdatedState(adapter)
     val latestBgArgb by rememberUpdatedState(bgArgb)
     val latestFgArgb by rememberUpdatedState(fgArgb)
@@ -84,10 +88,14 @@ fun WorkspaceTerminalView(
                 adapter.sendText(clip)
             }
         }
+        adapter.onBellCallback = {
+            view?.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        }
         onDispose {
             adapter.onTextChangedCallback = null
             adapter.onCopyToClipboardCallback = null
             adapter.onPasteFromClipboardCallback = null
+            adapter.onBellCallback = null
         }
     }
 
@@ -113,8 +121,15 @@ fun WorkspaceTerminalView(
                 setTerminalViewClient(
                     object : TerminalViewClient {
                         override fun onScale(scale: Float): Float {
-                            pinchScale = (pinchScale * scale).coerceIn(0.6f, 2.5f)
-                            setTextSize(spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
+                            val cb = latestOnFontSizeChange
+                            if (cb != null) {
+                                val nextSp = (latestFontSizeSp * scale).coerceIn(10f, 22f)
+                                cb(nextSp)
+                                setTextSize(spToPx(ctx, nextSp))
+                            } else {
+                                pinchScale = (pinchScale * scale).coerceIn(0.6f, 2.5f)
+                                setTextSize(spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
+                            }
                             return 1f
                         }
 

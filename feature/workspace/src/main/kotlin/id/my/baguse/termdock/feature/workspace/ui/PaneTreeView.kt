@@ -79,6 +79,7 @@ fun PaneTreeView(
     darkTheme: Boolean = true,
     terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
     terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+    onFontSizeChange: (Float) -> Unit = {},
     onFocusPane: (String) -> Unit,
     onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
     onConnectClick: (String) -> Unit,
@@ -107,6 +108,7 @@ fun PaneTreeView(
                 darkTheme = darkTheme,
                 terminalBgColor = terminalBgColor,
                 terminalFgColor = terminalFgColor,
+                onFontSizeChange = onFontSizeChange,
                 onFocus = stableFocus,
                 onConnectClick = stableConnect,
                 onCancelConnectClick = stableCancel,
@@ -128,6 +130,7 @@ fun PaneTreeView(
                 darkTheme = darkTheme,
                 terminalBgColor = terminalBgColor,
                 terminalFgColor = terminalFgColor,
+                onFontSizeChange = onFontSizeChange,
                 onFocusPane = onFocusPane,
                 onResizeSplit = onResizeSplit,
                 onConnectClick = onConnectClick,
@@ -152,6 +155,7 @@ private fun SplitPaneContainer(
     darkTheme: Boolean = true,
     terminalBgColor: Color = if (darkTheme) Color(0xFF0D1117) else Color(0xFFF6F8FA),
     terminalFgColor: Color = if (darkTheme) Color(0xFFE6EDF3) else Color(0xFF1F2328),
+    onFontSizeChange: (Float) -> Unit = {},
     onFocusPane: (String) -> Unit,
     onResizeSplit: (splitId: String, newRatio: Float) -> Unit,
     onConnectClick: (String) -> Unit,
@@ -363,6 +367,7 @@ private fun TerminalPaneCard(
     darkTheme: Boolean,
     terminalBgColor: Color,
     terminalFgColor: Color,
+    onFontSizeChange: (Float) -> Unit = {},
     onFocus: () -> Unit,
     onConnectClick: () -> Unit,
     onCancelConnectClick: () -> Unit,
@@ -414,13 +419,13 @@ private fun TerminalPaneCard(
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(14.dp),
                 )
+                val currentMeta = meta
                 Text(
-                    text = pane.title,
+                    text = currentMeta?.terminalTitle?.takeIf { it.isNotBlank() } ?: pane.title,
                     style = MaterialTheme.typography.labelMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                val currentMeta = meta
                 if (connectionState is PaneConnectionState.Connected && currentMeta != null) {
                     Surface(
                         color = MaterialTheme.colorScheme.secondaryContainer,
@@ -485,6 +490,7 @@ private fun TerminalPaneCard(
                 backgroundColor = terminalBgColor,
                 foregroundColor = terminalFgColor,
                 isConnected = connectionState is PaneConnectionState.Connected,
+                onFontSizeChange = onFontSizeChange,
                 onTerminalTap = stableOnFocus,
             )
 

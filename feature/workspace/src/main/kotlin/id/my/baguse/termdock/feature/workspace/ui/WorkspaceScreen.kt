@@ -427,6 +427,7 @@ fun WorkspaceScreen(
                         darkTheme = darkTheme,
                         terminalBgColor = terminalBgColor,
                         terminalFgColor = terminalFgColor,
+                        onFontSizeChange = onFontSizeChange,
                         onFocusPane = viewModel::focusPane,
                         onResizeSplit = viewModel::updateSplitRatio,
                         onConnectClick = viewModel::openServerPicker,

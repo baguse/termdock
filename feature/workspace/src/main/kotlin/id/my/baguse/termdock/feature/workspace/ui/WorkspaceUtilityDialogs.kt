@@ -516,6 +516,10 @@ internal fun TerminalSearchDialog(
 ) {
     var query by remember { mutableStateOf("") }
     var caseSensitive by remember { mutableStateOf(false) }
+    val recentMatches = remember(matches) { matches.takeLast(20) }
+    var selectedIdx by remember(recentMatches) {
+        mutableStateOf(if (recentMatches.isNotEmpty()) recentMatches.lastIndex else -1)
+    }
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -535,23 +539,47 @@ internal fun TerminalSearchDialog(
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                AccessoryChip("Case Sensitive", caseSensitive) {
-                    caseSensitive = !caseSensitive
-                    onSearch(query, caseSensitive)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    AccessoryChip("Case Sensitive", caseSensitive) {
+                        caseSensitive = !caseSensitive
+                        onSearch(query, caseSensitive)
+                    }
+                    if (recentMatches.isNotEmpty()) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            AccessoryChip("↑ Prev", false) {
+                                selectedIdx = (selectedIdx - 1).coerceAtLeast(0)
+                            }
+                            AccessoryChip("↓ Next", false) {
+                                selectedIdx = (selectedIdx + 1).coerceAtMost(recentMatches.lastIndex)
+                            }
+                        }
+                    }
                 }
                 Text(
-                    text = "${matches.size} matching line(s)",
+                    text = if (recentMatches.isEmpty()) {
+                        "${matches.size} matching line(s)"
+                    } else {
+                        "${selectedIdx + 1}/${recentMatches.size} shown (${matches.size} total)"
+                    },
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                matches.takeLast(20).forEach { line ->
+                recentMatches.forEachIndexed { idx, line ->
+                    val isSelected = idx == selectedIdx
                     Surface(
-                        color = MaterialTheme.colorScheme.surfaceVariant,
+                        color = if (isSelected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
                         shape = MaterialTheme.shapes.small,
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { selectedIdx = idx },
                     ) {
                         Text(
                             text = line,
+                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
                             style = MaterialTheme.typography.labelMedium,
                             modifier = Modifier.padding(8.dp),
                         )

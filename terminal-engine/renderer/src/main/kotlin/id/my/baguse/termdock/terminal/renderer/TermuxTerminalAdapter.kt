@@ -52,13 +52,24 @@ class TermuxTerminalAdapter(
     @Volatile
     internal var onPasteFromClipboardCallback: (() -> Unit)? = null
 
+    @Volatile
+    internal var onBellCallback: (() -> Unit)? = null
+
+    @Volatile
+    internal var onTitleChangedCallback: ((String) -> Unit)? = null
+
     private val sessionClient = object : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
             onTextChangedCallback?.invoke()
             notifyDimensionsFromEmulator()
         }
 
-        override fun onTitleChanged(changedSession: TerminalSession) = Unit
+        override fun onTitleChanged(changedSession: TerminalSession) {
+            val title = changedSession.title?.trim()
+            if (!title.isNullOrEmpty()) {
+                onTitleChangedCallback?.invoke(title)
+            }
+        }
         override fun onSessionFinished(finishedSession: TerminalSession) = Unit
         override fun onCopyTextToClipboard(session: TerminalSession, text: String?) {
             if (!text.isNullOrEmpty()) onCopyToClipboardCallback?.invoke(text)
@@ -68,7 +79,9 @@ class TermuxTerminalAdapter(
             onPasteFromClipboardCallback?.invoke()
         }
 
-        override fun onBell(session: TerminalSession) = Unit
+        override fun onBell(session: TerminalSession) {
+            onBellCallback?.invoke()
+        }
         override fun onColorsChanged(session: TerminalSession) = Unit
         override fun onTerminalCursorStateChange(state: Boolean) = Unit
         override fun getTerminalCursorStyle(): Int = com.termux.terminal.TerminalEmulator.DEFAULT_TERMINAL_CURSOR_STYLE
@@ -233,6 +246,8 @@ class TermuxTerminalAdapter(
         onTextChangedCallback = null
         onCopyToClipboardCallback = null
         onPasteFromClipboardCallback = null
+        onBellCallback = null
+        onTitleChangedCallback = null
         bridge.close()
     }
 
