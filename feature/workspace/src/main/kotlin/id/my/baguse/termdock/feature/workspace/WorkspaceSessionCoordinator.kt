@@ -29,9 +29,13 @@ import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.InputStream
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 
 sealed interface PaneConnectionState {
     data object Disconnected : PaneConnectionState
@@ -65,7 +69,8 @@ class WorkspaceSessionCoordinator(
         var lastProfile: SshConnectionProfile? = null,
         @Volatile var userDisconnected: Boolean = false,
         var ioJobs: List<Job> = emptyList(),
-        val forwards: MutableList<ActivePortForward> = mutableListOf(),
+        val forwards: MutableList<ActivePortForward> = CopyOnWriteArrayList(),
+        val lifecycleMutex: Mutex = Mutex(),
     )
 
     @Volatile
@@ -144,8 +149,7 @@ class WorkspaceSessionCoordinator(
     private val _paneMeta = MutableStateFlow<Map<String, PaneConnectionMeta>>(emptyMap())
     val paneMeta: StateFlow<Map<String, PaneConnectionMeta>> = _paneMeta.asStateFlow()
 
-    @Volatile
-    private var ctrlOneShotForPane: String? = null
+    private val ctrlOneShotForPane = AtomicReference<String?>(null)
 
     @Volatile
     private var broadcastTargets: Set<String> = emptySet()
@@ -297,7 +301,7 @@ class WorkspaceSessionCoordinator(
     }
 
     fun setCtrlArmed(paneId: String, armed: Boolean) {
-        ctrlOneShotForPane = if (armed) paneId else null
+        ctrlOneShotForPane.set(if (armed) paneId else null)
     }
 
     fun searchPane(paneId: String, query: String, caseSensitive: Boolean): List<String> =
@@ -392,8 +396,7 @@ class WorkspaceSessionCoordinator(
         }
         val stdinJob = scope.launch(dispatchers.io) {
             runtime.adapter.outgoingBytes.collect { bytes ->
-                val payload = if (ctrlOneShotForPane == paneId && bytes.size == 1) {
-                    ctrlOneShotForPane = null
+                val payload = if (bytes.size == 1 && ctrlOneShotForPane.compareAndSet(paneId, null)) {
                     val b = bytes[0].toInt() and 0xFF
                     when (b) {
                         in 0x61..0x7A -> byteArrayOf((b - 0x60).toByte())
@@ -472,8 +475,7 @@ class WorkspaceSessionCoordinator(
         }
         val stdinJob = scope.launch(dispatchers.io) {
             runtime.adapter.outgoingBytes.collect { bytes ->
-                val payload = if (ctrlOneShotForPane == paneId && bytes.size == 1) {
-                    ctrlOneShotForPane = null
+                val payload = if (bytes.size == 1 && ctrlOneShotForPane.compareAndSet(paneId, null)) {
                     val b = bytes[0].toInt() and 0xFF
                     when (b) {
                         in 0x61..0x7A -> byteArrayOf((b - 0x60).toByte())
@@ -513,18 +515,21 @@ class WorkspaceSessionCoordinator(
         }
 
     private suspend fun cleanupRuntimeIo(runtime: PaneRuntime) {
-        runtime.ioJobs.forEach { it.cancel() }
-        runtime.ioJobs = emptyList()
-        runtime.forwards.forEach { runCatching { it.close() } }
-        runtime.forwards.clear()
-        runCatching { runtime.localPty?.close() }
-        runtime.localPty = null
-        runCatching { runtime.shell?.close() }
-        runtime.shell = null
-        runtime.session?.let { session ->
-            runCatching { sessionManager.disconnect(session.sessionId) }
+        runtime.lifecycleMutex.withLock {
+            runtime.ioJobs.forEach { it.cancel() }
+            runtime.ioJobs = emptyList()
+            val forwardsSnapshot = runtime.forwards.toList()
+            runtime.forwards.clear()
+            forwardsSnapshot.forEach { runCatching { it.close() } }
+            runCatching { runtime.localPty?.close() }
+            runtime.localPty = null
+            runCatching { runtime.shell?.close() }
+            runtime.shell = null
+            runtime.session?.let { session ->
+                runCatching { sessionManager.disconnect(session.sessionId) }
+            }
+            runtime.session = null
         }
-        runtime.session = null
     }
 
     private fun updatePaneState(paneId: String, state: PaneConnectionState) {
