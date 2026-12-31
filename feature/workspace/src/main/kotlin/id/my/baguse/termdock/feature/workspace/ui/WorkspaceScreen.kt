@@ -815,7 +815,17 @@ private fun ServerPickerDialog(
     var sshConfigText by remember { mutableStateOf("") }
 
     val context = LocalContext.current
-    val termuxStatus = remember(context) { TermuxDetector.detect(context) }
+    val termuxStatus by produceState(
+        initialValue = id.my.baguse.termdock.feature.workspace.TermuxEnvironmentStatus(
+            isTermuxInstalled = false,
+            hasDocumentsProvider = false,
+        ),
+        key1 = context,
+    ) {
+        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            TermuxDetector.detect(context)
+        }
+    }
     val termuxInitialUri = remember(termuxStatus) {
         if (termuxStatus.hasDocumentsProvider) {
             runCatching { TermuxDetector.buildTermuxSshInitialUri() }.getOrNull()

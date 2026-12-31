@@ -509,13 +509,16 @@ private fun TerminalPaneCard(
                                 is PaneConnectionState.Connecting -> {
                                     val context = LocalContext.current
                                     var slowConnect by remember(pane.paneId) { mutableStateOf(false) }
+                                    var termuxLaunchIntent by remember(context) { mutableStateOf<Intent?>(null) }
+                                    LaunchedEffect(context) {
+                                        termuxLaunchIntent = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                                            context.packageManager.getLaunchIntentForPackage("com.termux")
+                                        }
+                                    }
                                     LaunchedEffect(connectionState, pane.paneId) {
                                         slowConnect = false
                                         delay(3_000)
                                         slowConnect = true
-                                    }
-                                    val termuxLaunchIntent = remember(context) {
-                                        context.packageManager.getLaunchIntentForPackage("com.termux")
                                     }
                                     val looksLikeTermux = remember(pane.title) {
                                         pane.title.contains("termux", ignoreCase = true) ||
