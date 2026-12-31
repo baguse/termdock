@@ -823,7 +823,7 @@ private fun ServerPickerDialog(
             ),
         )
     }
-    LaunchedEffect(context) {
+    androidx.compose.runtime.LaunchedEffect(context) {
         termuxStatus = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             TermuxDetector.detect(context)
         }
