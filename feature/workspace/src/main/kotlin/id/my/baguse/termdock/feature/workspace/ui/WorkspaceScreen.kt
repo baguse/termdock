@@ -158,7 +158,7 @@ fun WorkspaceScreen(
 
     if (state.showTunnelsDialog) {
         val focusedServerId = focusedPaneId?.let { pid ->
-            activeTab?.let { PaneTreeOps.findPane(it.rootPane, pid) }?.serverId
+            activeTab?.let { PaneTreeOps.findPane(it.rootPane, pid) }?.serverProfileId
         }
         val focusedServer = focusedServerId?.let { sid -> state.servers.firstOrNull { it.id == sid } }
         TunnelsDialog(

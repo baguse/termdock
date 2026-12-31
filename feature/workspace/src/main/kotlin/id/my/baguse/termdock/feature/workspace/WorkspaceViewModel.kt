@@ -343,7 +343,7 @@ class WorkspaceViewModel(
 
     fun savePortForwardPreset(mode: String, bindPort: Int, destHost: String, destPort: Int) {
         val focused = focusedPaneId() ?: return
-        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverId ?: return
+        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverProfileId ?: return
         viewModelScope.launch {
             val server = serverRepository.getServer(serverId) ?: return@launch
             val settings = server.terminalSettings ?: id.my.baguse.termdock.domain.connection.TerminalSettings()
@@ -365,7 +365,7 @@ class WorkspaceViewModel(
 
     fun deletePortForwardPreset(presetId: String) {
         val focused = focusedPaneId() ?: return
-        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverId ?: return
+        val serverId = activeTab()?.let { PaneTreeOps.findPane(it.rootPane, focused) }?.serverProfileId ?: return
         viewModelScope.launch {
             val server = serverRepository.getServer(serverId) ?: return@launch
             val settings = server.terminalSettings ?: return@launch
