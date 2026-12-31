@@ -57,6 +57,14 @@ class CloudflaredTransportProvider(
 
         return withContext(dispatchers.io) {
             val cleanHostname = normalizeHostname(config.hostname)
+            if (!HOSTNAME_REGEX.matches(cleanHostname)) {
+                throw SshException(
+                    SshError.ProxyConnectionFailed(
+                        providerId = PROVIDER_ID,
+                        reason = "Invalid Cloudflared hostname",
+                    ),
+                )
+            }
             ConnectionLogBuffer.log("Cloudflared", "Starting access ssh --hostname $cleanHostname")
             val cloudflaredHome = File(context.filesDir, "cloudflared").apply { mkdirs() }
             val process = try {
@@ -94,7 +102,6 @@ class CloudflaredTransportProvider(
                                 authHandler.openAuthUrl(authUrl)
                             } else {
                                 ConnectionLogBuffer.log("Cloudflared", line)
-                                Log.w("Cloudflared", ConnectionLogBuffer.redact(line))
                             }
                         }
                     }
@@ -112,6 +119,7 @@ class CloudflaredTransportProvider(
     companion object {
         const val PROVIDER_ID = "cloudflared"
         private const val BINARY_NAME = "libcloudflared.so"
+        private val HOSTNAME_REGEX = Regex("""^[a-zA-Z0-9](?:[a-zA-Z0-9.-]{0,251}[a-zA-Z0-9])?$""")
 
         internal fun normalizeHostname(raw: String): String = raw
             .trim()
