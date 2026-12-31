@@ -106,8 +106,24 @@ class MainActivity : FragmentActivity() {
         enableEdgeToEdge()
         pendingSharedUri.value = extractSharedUri(intent)
         setContent {
-            val prefs by preferencesRepository.preferences.collectAsState(initial = AppPreferences())
+            val prefsOrNull by preferencesRepository.preferences.collectAsState(initial = null)
+            val prefs = prefsOrNull ?: AppPreferences()
             var unlocked by remember { mutableStateOf(false) }
+            var biometricPromptInFlight by remember { mutableStateOf(false) }
+
+            fun triggerBiometricPrompt() {
+                if (biometricPromptInFlight || unlocked) return
+                biometricPromptInFlight = true
+                promptBiometricUnlock(
+                    onSuccess = {
+                        biometricPromptInFlight = false
+                        unlocked = true
+                    },
+                    onDone = {
+                        biometricPromptInFlight = false
+                    },
+                )
+            }
 
             LaunchedEffect(prefs.keepScreenOn) {
                 if (prefs.keepScreenOn) {
@@ -117,22 +133,27 @@ class MainActivity : FragmentActivity() {
                 }
             }
 
-            LaunchedEffect(prefs.biometricLockEnabled) {
-                if (!prefs.biometricLockEnabled) {
+            LaunchedEffect(prefsOrNull?.biometricLockEnabled) {
+                val loaded = prefsOrNull ?: return@LaunchedEffect
+                if (!loaded.biometricLockEnabled) {
                     unlocked = true
                 } else if (!unlocked) {
-                    promptBiometricUnlock { unlocked = true }
+                    triggerBiometricPrompt()
                 }
             }
 
             val lifecycleOwner = LocalLifecycleOwner.current
-            DisposableEffect(lifecycleOwner, prefs.biometricLockEnabled) {
+            DisposableEffect(lifecycleOwner, prefsOrNull?.biometricLockEnabled) {
                 val observer = LifecycleEventObserver { _, event ->
-                    if (!prefs.biometricLockEnabled) return@LifecycleEventObserver
+                    val loaded = prefsOrNull ?: return@LifecycleEventObserver
+                    if (!loaded.biometricLockEnabled) return@LifecycleEventObserver
                     when (event) {
-                        Lifecycle.Event.ON_STOP -> unlocked = false
+                        Lifecycle.Event.ON_STOP -> {
+                            unlocked = false
+                            biometricPromptInFlight = false
+                        }
                         Lifecycle.Event.ON_START -> if (!unlocked) {
-                            promptBiometricUnlock { unlocked = true }
+                            triggerBiometricPrompt()
                         }
                         else -> Unit
                     }
@@ -146,7 +167,7 @@ class MainActivity : FragmentActivity() {
                 darkTheme = prefs.darkTheme,
                 accentColor = Color(termTheme.accentArgb),
             ) {
-                var hostPrompt by remember { mutableStateOf<UnknownHostPromptState?>(null) }
+                val hostPrompt by hostTrustBridge.activePrompt.collectAsState()
                 val sharedUploadUri = pendingSharedUri.value
                 var destination by rememberSaveable {
                     mutableStateOf(if (sharedUploadUri != null) AppDestination.FILES else AppDestination.WORKSPACE)
@@ -159,21 +180,6 @@ class MainActivity : FragmentActivity() {
                         destination = AppDestination.FILES
                         sftpViewModel.enqueueUploadUri(sharedUploadUri, contentResolver)
                         pendingSharedUri.value = null
-                    }
-                }
-
-                DisposableEffect(Unit) {
-                    hostTrustBridge.activeHandler.value = { host, port, algo, fp ->
-                        val deferred = CompletableDeferred<Boolean>()
-                        withContext(Dispatchers.Main) {
-                            hostPrompt = UnknownHostPromptState(host, port, algo, fp, deferred)
-                        }
-                        deferred.await().also {
-                            withContext(Dispatchers.Main) { hostPrompt = null }
-                        }
-                    }
-                    onDispose {
-                        hostTrustBridge.activeHandler.value = null
                     }
                 }
 
@@ -254,7 +260,14 @@ class MainActivity : FragmentActivity() {
                     }
                 }
 
-                if (prefs.biometricLockEnabled && !unlocked) {
+                if (prefsOrNull == null) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.background,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(Unit) {},
+                    ) {}
+                } else if (prefs.biometricLockEnabled && !unlocked) {
                     Surface(
                         color = MaterialTheme.colorScheme.background,
                         modifier = Modifier
@@ -272,7 +285,7 @@ class MainActivity : FragmentActivity() {
                             ) {
                                 Text("Termdock Locked", style = MaterialTheme.typography.titleLarge)
                                 Button(
-                                    onClick = { promptBiometricUnlock { unlocked = true } },
+                                    onClick = { triggerBiometricPrompt() },
                                     modifier = Modifier.padding(top = 12.dp),
                                 ) {
                                     Text("Unlock")
@@ -286,7 +299,10 @@ class MainActivity : FragmentActivity() {
         }
     }
 
-    private fun promptBiometricUnlock(onSuccess: () -> Unit) {
+    private fun promptBiometricUnlock(
+        onSuccess: () -> Unit,
+        onDone: () -> Unit,
+    ) {
         val executor = ContextCompat.getMainExecutor(this)
         val prompt = BiometricPrompt(
             this,
@@ -294,6 +310,10 @@ class MainActivity : FragmentActivity() {
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
                     onSuccess()
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    onDone()
                 }
             },
         )

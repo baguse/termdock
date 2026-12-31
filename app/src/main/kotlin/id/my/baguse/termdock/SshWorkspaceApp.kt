@@ -53,11 +53,17 @@ class SshWorkspaceApp : Application() {
  * Bridges [DefaultSshSessionManager]'s unknown-host callback to the active UI prompt.
  */
 class HostTrustBridge {
-    val activeHandler = MutableStateFlow<(suspend (String, Int, String, String) -> Boolean)?>(null)
+    val activePrompt = MutableStateFlow<id.my.baguse.termdock.poc.UnknownHostPromptState?>(null)
 
     suspend fun confirm(hostname: String, port: Int, algorithm: String, fingerprint: String): Boolean {
-        val handler = activeHandler.value ?: return false
-        return handler(hostname, port, algorithm, fingerprint)
+        val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
+        val prompt = id.my.baguse.termdock.poc.UnknownHostPromptState(hostname, port, algorithm, fingerprint, deferred)
+        activePrompt.value = prompt
+        return try {
+            deferred.await()
+        } finally {
+            activePrompt.compareAndSet(prompt, null)
+        }
     }
 }
 
