@@ -27,7 +27,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -45,6 +47,7 @@ data class PendingStartupCommand(
 
 data class WorkspaceUiState(
     val workspace: Workspace? = null,
+    val allWorkspaces: List<Workspace> = emptyList(),
     val servers: List<SshConnectionProfile> = emptyList(),
     val sshKeys: List<SshKeyMetadata> = emptyList(),
     val snippets: List<CommandSnippet> = emptyList(),
@@ -137,6 +140,7 @@ class WorkspaceViewModel(
         } ?: workspaces.firstOrNull()
         WorkspaceUiState(
             workspace = selectedWorkspace,
+            allWorkspaces = workspaces,
             servers = servers,
             sshKeys = sshKeys,
             snippets = snippets,
@@ -170,6 +174,22 @@ class WorkspaceViewModel(
     )
 
     init {
+        viewModelScope.launch {
+            uiState
+                .map { state ->
+                    if (!state.broadcastEnabled) {
+                        emptySet()
+                    } else {
+                        val ws = state.workspace
+                        val tab = ws?.tabs?.firstOrNull { it.id == ws.activeTabId } ?: ws?.tabs?.firstOrNull()
+                        tab?.let { PaneTreeOps.collectPaneIds(it.rootPane).toSet() }.orEmpty()
+                    }
+                }
+                .distinctUntilChanged()
+                .collect { targets ->
+                    coordinator.setBroadcastTargets(targets)
+                }
+        }
         viewModelScope.launch {
             val existing = workspaceRepository.observeWorkspaces().first()
             if (existing.isEmpty()) {

@@ -373,6 +373,9 @@ fun WorkspaceScreen(
                     edition = edition,
                     tabs = workspace.tabs,
                     activeTabId = activeTab.id,
+                    allWorkspaces = state.allWorkspaces,
+                    activeWorkspaceId = workspace.id,
+                    onSwitchWorkspace = viewModel::selectWorkspace,
                     onSelectTab = viewModel::selectTab,
                     onTabOptions = viewModel::openTabOptions,
                     onCloseTab = viewModel::closeTab,
@@ -475,6 +478,9 @@ private fun WorkspaceTabBar(
     edition: String,
     tabs: List<WorkspaceTab>,
     activeTabId: String,
+    allWorkspaces: List<id.my.baguse.termdock.domain.workspace.Workspace>,
+    activeWorkspaceId: String,
+    onSwitchWorkspace: (String) -> Unit,
     onSelectTab: (String) -> Unit,
     onTabOptions: (String) -> Unit,
     onCloseTab: (String) -> Unit,
@@ -637,6 +643,17 @@ private fun WorkspaceTabBar(
                         text = { Text("Zoom Out Font (Ctrl+-)") },
                         onClick = { showOverflow = false; onFontSizeChange((fontSizeSp - 1f).coerceIn(10f, 22f)) },
                     )
+                    if (allWorkspaces.size > 1) {
+                        HorizontalDivider()
+                        allWorkspaces.forEach { ws ->
+                            DropdownMenuItem(
+                                text = {
+                                    Text(if (ws.id == activeWorkspaceId) "✓ ${ws.name}" else "  ${ws.name}")
+                                },
+                                onClick = { showOverflow = false; onSwitchWorkspace(ws.id) },
+                            )
+                        }
+                    }
                     HorizontalDivider()
                     DropdownMenuItem(
                         text = { Text("Edition: $edition") },
