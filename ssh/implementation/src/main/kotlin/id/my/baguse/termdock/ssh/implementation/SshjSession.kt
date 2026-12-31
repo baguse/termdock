@@ -136,7 +136,8 @@ internal class SshjSession(
         remoteHost: String,
         remotePort: Int,
     ): ActivePortForward = withContext(dispatchers.io) {
-        val serverSocket = ServerSocket(localPort, 50, InetAddress.getByName(localHost))
+        val bindAddr = resolveLoopbackBindAddress(localHost)
+        val serverSocket = ServerSocket(localPort, 50, bindAddr)
         val params = Parameters(localHost, localPort, remoteHost, remotePort)
         val forwarder = client.newLocalPortForwarder(params, serverSocket)
         val job: Job = forwardScope.launch {
@@ -180,7 +181,8 @@ internal class SshjSession(
         localHost: String,
         localPort: Int,
     ): ActivePortForward = withContext(dispatchers.io) {
-        val serverSocket = ServerSocket(localPort, 50, InetAddress.getByName(localHost))
+        val bindAddr = resolveLoopbackBindAddress(localHost)
+        val serverSocket = ServerSocket(localPort, 50, bindAddr)
         val tunnelScope = CoroutineScope(SupervisorJob(forwardScope.coroutineContext[Job]) + dispatchers.io)
         tunnelScope.launch {
             while (!serverSocket.isClosed) {
@@ -265,6 +267,14 @@ internal class SshjSession(
             _state.value = SshSessionState.Disconnected
             onDisconnect(sessionId)
         }
+    }
+
+    private fun resolveLoopbackBindAddress(localHost: String): InetAddress {
+        val addr = InetAddress.getByName(localHost)
+        require(addr.isLoopbackAddress) {
+            "Unauthenticated port forwarding only allows loopback bind addresses (got $localHost)"
+        }
+        return addr
     }
 
     private companion object {
