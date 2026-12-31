@@ -52,6 +52,8 @@ fun WorkspaceTerminalView(
     val latestOnTap by rememberUpdatedState(onTerminalTap)
     val latestOnFontSizeChange by rememberUpdatedState(onFontSizeChange)
     val latestFontSizeSp by rememberUpdatedState(fontSizeSp)
+    val latestKeyboardEnabled by rememberUpdatedState(keyboardEnabled)
+    val latestShowSoftKeyboard by rememberUpdatedState(showSoftKeyboard)
     val latestAdapter by rememberUpdatedState(adapter)
     val latestBgArgb by rememberUpdatedState(bgArgb)
     val latestFgArgb by rememberUpdatedState(fgArgb)
@@ -125,19 +127,23 @@ fun WorkspaceTerminalView(
                             if (cb != null) {
                                 val nextSp = (latestFontSizeSp * scale).coerceIn(10f, 22f)
                                 cb(nextSp)
-                                setTextSize(spToPx(ctx, nextSp))
+                                val newPx = spToPx(ctx, nextSp)
+                                lastTextSizePx = newPx
+                                setTextSize(newPx)
                             } else {
                                 pinchScale = (pinchScale * scale).coerceIn(0.6f, 2.5f)
-                                setTextSize(spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
+                                val newPx = spToPx(ctx, (fontSizeSp * pinchScale).coerceIn(8f, 32f))
+                                lastTextSizePx = newPx
+                                setTextSize(newPx)
                             }
                             return 1f
                         }
 
                         override fun onSingleTapUp(e: MotionEvent?) {
                             latestOnTap()
-                            if (keyboardEnabled) {
+                            if (latestKeyboardEnabled) {
                                 requestFocus()
-                                if (showSoftKeyboard) {
+                                if (latestShowSoftKeyboard) {
                                     ctx.getSystemService(InputMethodManager::class.java)
                                         ?.showSoftInput(this@apply, 0)
                                 }
@@ -183,7 +189,6 @@ fun WorkspaceTerminalView(
             view
         },
         update = { view ->
-            terminalViewRef = view
             val sessionChanged = view.currentSession !== adapter.session
             if (sessionChanged) {
                 view.attachSession(adapter.session)
