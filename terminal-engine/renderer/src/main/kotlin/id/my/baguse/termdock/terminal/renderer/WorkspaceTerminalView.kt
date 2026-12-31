@@ -46,8 +46,14 @@ fun WorkspaceTerminalView(
     onTerminalTap: () -> Unit = {},
 ) {
     val latestOnTap by rememberUpdatedState(onTerminalTap)
+    val latestAdapter by rememberUpdatedState(adapter)
+    val latestBgArgb by rememberUpdatedState(bgArgb)
+    val latestFgArgb by rememberUpdatedState(fgArgb)
     var pinchScale by remember { mutableFloatStateOf(1f) }
     var terminalViewRef by remember { mutableStateOf<TerminalView?>(null) }
+    var lastBgArgb by remember { mutableStateOf<Int?>(null) }
+    var lastFgArgb by remember { mutableStateOf<Int?>(null) }
+    var lastTextSizePx by remember { mutableStateOf<Int?>(null) }
 
     val bgArgb = backgroundColor.toArgb()
     val fgArgb = foregroundColor.toArgb()
@@ -137,8 +143,8 @@ fun WorkspaceTerminalView(
                         override fun readFnKey(): Boolean = false
                         override fun onCodePoint(codePoint: Int, ctrlDown: Boolean, session: TerminalSession?): Boolean = false
                         override fun onEmulatorSet() {
-                            adapter.applyColors(bgArgb, fgArgb)
-                            adapter.notifyDimensionsFromEmulator()
+                            latestAdapter.applyColors(latestBgArgb, latestFgArgb)
+                            latestAdapter.notifyDimensionsFromEmulator()
                         }
 
                         override fun logError(tag: String?, message: String?) = Unit
@@ -151,22 +157,40 @@ fun WorkspaceTerminalView(
                     },
                 )
                 addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
-                    adapter.notifyDimensionsFromEmulator()
+                    latestAdapter.notifyDimensionsFromEmulator()
                 }
                 attachSession(adapter.session)
+                lastBgArgb = bgArgb
+                lastFgArgb = fgArgb
+                lastTextSizePx = px
             }
             terminalViewRef = view
             view
         },
         update = { view ->
             terminalViewRef = view
-            if (view.currentSession !== adapter.session) {
+            val sessionChanged = view.currentSession !== adapter.session
+            if (sessionChanged) {
                 view.attachSession(adapter.session)
             }
-            view.setBackgroundColor(bgArgb)
-            adapter.applyColors(bgArgb, fgArgb)
-            view.setTextSize(spToPx(view.context, (fontSizeSp * pinchScale).coerceIn(8f, 32f)))
-            view.onScreenUpdated()
+            val bgChanged = lastBgArgb != bgArgb
+            val fgChanged = lastFgArgb != fgArgb
+            if (bgChanged) {
+                view.setBackgroundColor(bgArgb)
+                lastBgArgb = bgArgb
+            }
+            if (sessionChanged || bgChanged || fgChanged) {
+                adapter.applyColors(bgArgb, fgArgb)
+                lastFgArgb = fgArgb
+            }
+            val desiredTextSizePx = spToPx(view.context, (fontSizeSp * pinchScale).coerceIn(8f, 32f))
+            if (lastTextSizePx != desiredTextSizePx) {
+                view.setTextSize(desiredTextSizePx)
+                lastTextSizePx = desiredTextSizePx
+            }
+            if (sessionChanged) {
+                view.onScreenUpdated()
+            }
         },
     )
 }
