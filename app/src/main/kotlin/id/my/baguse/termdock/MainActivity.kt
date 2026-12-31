@@ -59,7 +59,6 @@ import id.my.baguse.termdock.feature.sftp.SftpViewModel
 import id.my.baguse.termdock.feature.sftp.ui.SftpScreen
 import id.my.baguse.termdock.feature.workspace.WorkspaceViewModel
 import id.my.baguse.termdock.feature.workspace.ui.WorkspaceScreen
-import id.my.baguse.termdock.poc.UnknownHostPromptState
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext

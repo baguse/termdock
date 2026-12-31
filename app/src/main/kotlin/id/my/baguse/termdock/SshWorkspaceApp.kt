@@ -11,7 +11,6 @@ import id.my.baguse.termdock.feature.home.di.homeFeatureModule
 import id.my.baguse.termdock.feature.settings.di.settingsFeatureModule
 import id.my.baguse.termdock.feature.sftp.di.sftpFeatureModule
 import id.my.baguse.termdock.feature.workspace.di.workspaceFeatureModule
-import id.my.baguse.termdock.poc.DirectSshPocViewModel
 import id.my.baguse.termdock.service.SshServiceController
 import id.my.baguse.termdock.ssh.api.SshSessionManager
 import id.my.baguse.termdock.ssh.implementation.DefaultSshSessionManager
@@ -23,10 +22,10 @@ import id.my.baguse.termdock.transport.directtcp.DirectTcpTransportProvider
 import id.my.baguse.termdock.transport.httpconnect.HttpConnectTransportProvider
 import id.my.baguse.termdock.transport.socks5.Socks5TransportProvider
 import id.my.baguse.termdock.transport.sshjump.JumpHostTransportProvider
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
-import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 class SshWorkspaceApp : Application() {
@@ -49,15 +48,23 @@ class SshWorkspaceApp : Application() {
     }
 }
 
+data class UnknownHostPromptState(
+    val hostname: String,
+    val port: Int,
+    val algorithm: String,
+    val fingerprint: String,
+    val decision: CompletableDeferred<Boolean>,
+)
+
 /**
  * Bridges [DefaultSshSessionManager]'s unknown-host callback to the active UI prompt.
  */
 class HostTrustBridge {
-    val activePrompt = MutableStateFlow<id.my.baguse.termdock.poc.UnknownHostPromptState?>(null)
+    val activePrompt = MutableStateFlow<UnknownHostPromptState?>(null)
 
     suspend fun confirm(hostname: String, port: Int, algorithm: String, fingerprint: String): Boolean {
-        val deferred = kotlinx.coroutines.CompletableDeferred<Boolean>()
-        val prompt = id.my.baguse.termdock.poc.UnknownHostPromptState(hostname, port, algorithm, fingerprint, deferred)
+        val deferred = CompletableDeferred<Boolean>()
+        val prompt = UnknownHostPromptState(hostname, port, algorithm, fingerprint, deferred)
         activePrompt.value = prompt
         return try {
             deferred.await()
@@ -95,5 +102,4 @@ val appModule = module {
     }
     single<SshSessionManager> { get<DefaultSshSessionManager>() }
     single { SshServiceController(androidContext(), get(), get(), get()) }
-    viewModel { DirectSshPocViewModel(get(), get(), get()) }
 }
