@@ -206,10 +206,10 @@ class WorkspaceSessionCoordinator(
                 cleanupRuntimeIo(runtime)
                 val startNs = System.nanoTime()
                 val session = sessionManager.connectWithProfile(profile)
+                runtime.session = session
                 val dims = runtime.adapter.dimensions
                 val shell = session.openShell(PtyConfig(columns = dims.columns, rows = dims.rows))
                 val latencyMs = ((System.nanoTime() - startNs) / 1_000_000L).coerceAtLeast(1L)
-                runtime.session = session
                 runtime.shell = shell
                 startIoPump(paneId, runtime, shell)
                 _paneMeta.update {
@@ -220,8 +220,10 @@ class WorkspaceSessionCoordinator(
                 cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Disconnected)
             } catch (e: SshException) {
+                cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "SSH error"))
             } catch (e: Exception) {
+                cleanupRuntimeIo(runtime)
                 updatePaneState(paneId, PaneConnectionState.Failed(e.message ?: "Connection failed"))
             } finally {
                 runtime.connectJob = null
