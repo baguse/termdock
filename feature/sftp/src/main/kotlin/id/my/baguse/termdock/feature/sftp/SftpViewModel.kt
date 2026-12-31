@@ -106,6 +106,7 @@ class SftpViewModel(
     val uiState: StateFlow<SftpUiState> = _uiState.asStateFlow()
 
     private var sftpChannel: SftpChannel? = null
+    private var attachJob: Job? = null
     private val transferJobs = ConcurrentHashMap<String, Job>()
     private val pendingUploads = mutableListOf<LocalFileItem>()
     private var rawRemoteEntries: List<RemoteFileEntry> = emptyList()
@@ -145,9 +146,11 @@ class SftpViewModel(
 
     fun attachSession(sessionId: String) {
         val session = sessionManager.getSession(sessionId) ?: return
-        viewModelScope.launch {
+        attachJob?.cancel()
+        attachJob = viewModelScope.launch {
             _uiState.update { it.copy(isLoadingRemote = true, errorMessage = null, activeSessionId = sessionId) }
             runCatching { sftpChannel?.close() }
+            sftpChannel = null
             try {
                 val channel = session.openSftp()
                 sftpChannel = channel
@@ -158,6 +161,8 @@ class SftpViewModel(
                     pendingUploads.clear()
                     toUpload.forEach { enqueueUpload(it) }
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(isLoadingRemote = false, errorMessage = e.message ?: "Failed to open SFTP")
