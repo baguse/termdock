@@ -104,14 +104,16 @@ internal class SshjSession(
         withContext(dispatchers.io) {
             client.startSession().use { sshSession ->
                 val cmd = sshSession.exec(command)
-                cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
-                val out = readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES)
-                val err = readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES)
-                CommandExecResult(
-                    exitCode = cmd.exitStatus ?: -1,
-                    stdout = out,
-                    stderr = err,
-                )
+                kotlinx.coroutines.coroutineScope {
+                    val outDeferred = kotlinx.coroutines.async { readBoundedText(cmd.inputStream, MAX_EXEC_OUTPUT_BYTES) }
+                    val errDeferred = kotlinx.coroutines.async { readBoundedText(cmd.errorStream, MAX_EXEC_OUTPUT_BYTES) }
+                    cmd.join(timeoutMs, TimeUnit.MILLISECONDS)
+                    CommandExecResult(
+                        exitCode = cmd.exitStatus ?: -1,
+                        stdout = outDeferred.await(),
+                        stderr = errDeferred.await(),
+                    )
+                }
             }
         }
 
@@ -119,15 +121,22 @@ internal class SshjSession(
         val buf = ByteArray(4096)
         val out = java.io.ByteArrayOutputStream()
         var total = 0
-        while (total < maxBytes) {
-            val toRead = minOf(buf.size, maxBytes - total)
-            val read = stream.read(buf, 0, toRead)
+        var truncated = false
+        while (true) {
+            val read = stream.read(buf)
             if (read <= 0) break
-            out.write(buf, 0, read)
-            total += read
+            val remaining = maxBytes - total
+            if (remaining > 0) {
+                val toWrite = minOf(read, remaining)
+                out.write(buf, 0, toWrite)
+                total += toWrite
+            }
+            if (total >= maxBytes && read > remaining) {
+                truncated = true
+            }
         }
         val text = out.toString(Charsets.UTF_8.name())
-        return if (total >= maxBytes) "$text\n[output truncated at ${maxBytes / 1024} KB]" else text
+        return if (truncated) "$text\n[output truncated at ${maxBytes / 1024} KB]" else text
     }
 
     override suspend fun startLocalForward(
