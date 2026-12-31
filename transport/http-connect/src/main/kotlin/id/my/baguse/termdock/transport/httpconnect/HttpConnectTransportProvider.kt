@@ -122,6 +122,18 @@ private class HttpConnectSocketTransport(
     override val input: InputStream = socket.getInputStream()
     override val output: OutputStream = socket.getOutputStream()
 
+    override fun setReadTimeout(timeoutMs: Int) {
+        runCatching { socket.soTimeout = timeoutMs.coerceAtLeast(0) }
+    }
+
+    override fun setTcpNoDelay(enabled: Boolean) {
+        runCatching { socket.tcpNoDelay = enabled }
+    }
+
+    override fun setKeepAlive(enabled: Boolean) {
+        runCatching { socket.keepAlive = enabled }
+    }
+
     override suspend fun close() {
         withContext(dispatchers.io) {
             runCatching { socket.close() }

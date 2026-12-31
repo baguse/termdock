@@ -19,6 +19,12 @@ internal class SshTransportSocket(
 
     @Volatile
     private var closed = false
+    @Volatile
+    private var soTimeoutMs = 0
+    @Volatile
+    private var tcpNoDelayFlag = true
+    @Volatile
+    private var keepAliveFlag = false
     private var remoteAddress: SocketAddress? = null
 
     override fun connect(endpoint: SocketAddress?) {
@@ -41,11 +47,26 @@ internal class SshTransportSocket(
 
     override fun getInetAddress(): InetAddress = InetAddress.getLoopbackAddress()
 
-    override fun setSoTimeout(timeout: Int) = Unit
+    override fun setSoTimeout(timeout: Int) {
+        soTimeoutMs = timeout.coerceAtLeast(0)
+        transport.setReadTimeout(soTimeoutMs)
+    }
 
-    override fun setTcpNoDelay(on: Boolean) = Unit
+    override fun getSoTimeout(): Int = soTimeoutMs
 
-    override fun setKeepAlive(on: Boolean) = Unit
+    override fun setTcpNoDelay(on: Boolean) {
+        tcpNoDelayFlag = on
+        transport.setTcpNoDelay(on)
+    }
+
+    override fun getTcpNoDelay(): Boolean = tcpNoDelayFlag
+
+    override fun setKeepAlive(on: Boolean) {
+        keepAliveFlag = on
+        transport.setKeepAlive(on)
+    }
+
+    override fun getKeepAlive(): Boolean = keepAliveFlag
 
     @Synchronized
     override fun close() {

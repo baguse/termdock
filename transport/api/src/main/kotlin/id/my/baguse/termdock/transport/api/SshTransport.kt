@@ -23,6 +23,10 @@ interface SshTransport {
     val output: OutputStream
     val state: StateFlow<TransportState>
 
+    fun setReadTimeout(timeoutMs: Int) {}
+    fun setTcpNoDelay(enabled: Boolean) {}
+    fun setKeepAlive(enabled: Boolean) {}
+
     suspend fun close()
 }
 
