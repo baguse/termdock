@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "android-ssh-workspace"
+rootProject.name = "termdock"
 
 include(":app")
 include(":core:common")

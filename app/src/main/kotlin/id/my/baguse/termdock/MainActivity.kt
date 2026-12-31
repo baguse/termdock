@@ -48,7 +48,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import id.my.baguse.termdock.core.common.TerminalColorTheme
-import id.my.baguse.termdock.core.designsystem.SshWorkspaceTheme
+import id.my.baguse.termdock.core.designsystem.TermdockTheme
 import id.my.baguse.termdock.feature.home.HomeViewModel
 import id.my.baguse.termdock.feature.home.ui.HomeScreen
 import id.my.baguse.termdock.feature.settings.AppPreferences
@@ -162,7 +162,7 @@ class MainActivity : FragmentActivity() {
             }
 
             val termTheme = TerminalColorTheme.fromId(prefs.terminalThemeId, prefs.darkTheme)
-            SshWorkspaceTheme(
+            TermdockTheme(
                 darkTheme = prefs.darkTheme,
                 accentColor = Color(termTheme.accentArgb),
             ) {

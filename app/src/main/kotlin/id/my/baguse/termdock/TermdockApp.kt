@@ -28,11 +28,11 @@ import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
 
-class SshWorkspaceApp : Application() {
+class TermdockApp : Application() {
     override fun onCreate() {
         super.onCreate()
         val koinApp = startKoin {
-            androidContext(this@SshWorkspaceApp)
+            androidContext(this@TermdockApp)
             modules(
                 appModule,
                 databaseModule,

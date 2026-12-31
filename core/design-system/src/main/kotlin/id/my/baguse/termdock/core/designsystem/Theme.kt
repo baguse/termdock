@@ -71,7 +71,7 @@ private val WorkspaceTypography = Typography(
 )
 
 @Composable
-fun SshWorkspaceTheme(
+fun TermdockTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     accentColor: Color? = null,
     content: @Composable () -> Unit,
