@@ -24,6 +24,8 @@ import id.my.baguse.termdock.transport.socks5.Socks5TransportProvider
 import id.my.baguse.termdock.transport.sshjump.JumpHostTransportProvider
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.koin.android.ext.koin.androidContext
 import org.koin.core.context.startKoin
 import org.koin.dsl.module
@@ -60,18 +62,20 @@ data class UnknownHostPromptState(
  * Bridges [DefaultSshSessionManager]'s unknown-host callback to the active UI prompt.
  */
 class HostTrustBridge {
+    private val promptMutex = Mutex()
     val activePrompt = MutableStateFlow<UnknownHostPromptState?>(null)
 
-    suspend fun confirm(hostname: String, port: Int, algorithm: String, fingerprint: String): Boolean {
-        val deferred = CompletableDeferred<Boolean>()
-        val prompt = UnknownHostPromptState(hostname, port, algorithm, fingerprint, deferred)
-        activePrompt.value = prompt
-        return try {
-            deferred.await()
-        } finally {
-            activePrompt.compareAndSet(prompt, null)
+    suspend fun confirm(hostname: String, port: Int, algorithm: String, fingerprint: String): Boolean =
+        promptMutex.withLock {
+            val deferred = CompletableDeferred<Boolean>()
+            val prompt = UnknownHostPromptState(hostname, port, algorithm, fingerprint, deferred)
+            activePrompt.value = prompt
+            try {
+                deferred.await()
+            } finally {
+                activePrompt.compareAndSet(prompt, null)
+            }
         }
-    }
 }
 
 val appModule = module {

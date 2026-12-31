@@ -107,7 +107,7 @@ class MainActivity : FragmentActivity() {
         setContent {
             val prefsOrNull by preferencesRepository.preferences.collectAsState(initial = null)
             val prefs = prefsOrNull ?: AppPreferences()
-            var unlocked by remember { mutableStateOf(false) }
+            var unlocked by rememberSaveable { mutableStateOf(false) }
             var biometricPromptInFlight by remember { mutableStateOf(false) }
 
             fun triggerBiometricPrompt() {
@@ -129,6 +129,15 @@ class MainActivity : FragmentActivity() {
                     window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
                 } else {
                     window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                }
+            }
+
+            LaunchedEffect(prefsOrNull, unlocked) {
+                val shouldSecure = prefsOrNull == null || (prefs.biometricLockEnabled && !unlocked)
+                if (shouldSecure) {
+                    window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+                } else {
+                    window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
                 }
             }
 
@@ -174,39 +183,42 @@ class MainActivity : FragmentActivity() {
 
                 Box(modifier = Modifier.fillMaxSize()) {
 
-                LaunchedEffect(sharedUploadUri) {
-                    if (sharedUploadUri != null) {
+                LaunchedEffect(sharedUploadUri, prefsOrNull, unlocked) {
+                    val loaded = prefsOrNull ?: return@LaunchedEffect
+                    if (sharedUploadUri != null && (!loaded.biometricLockEnabled || unlocked)) {
                         destination = AppDestination.FILES
                         sftpViewModel.enqueueUploadUri(sharedUploadUri, contentResolver)
                         pendingSharedUri.value = null
                     }
                 }
 
-                hostPrompt?.let { prompt ->
-                    AlertDialog(
-                        onDismissRequest = { prompt.decision.complete(false) },
-                        title = { Text("Verify SSH Host Key") },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                Text("${prompt.hostname}:${prompt.port} (${prompt.algorithm})")
-                                Text(
-                                    text = prompt.fingerprint,
-                                    style = MaterialTheme.typography.labelMedium,
-                                )
-                                Text("Trust this host key for future connections?")
-                            }
-                        },
-                        confirmButton = {
-                            Button(onClick = { prompt.decision.complete(true) }) {
-                                Text("Trust")
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(onClick = { prompt.decision.complete(false) }) {
-                                Text("Reject")
-                            }
-                        },
-                    )
+                if (prefsOrNull != null && (!prefs.biometricLockEnabled || unlocked)) {
+                    hostPrompt?.let { prompt ->
+                        AlertDialog(
+                            onDismissRequest = { prompt.decision.complete(false) },
+                            title = { Text("Verify SSH Host Key") },
+                            text = {
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Text("${prompt.hostname}:${prompt.port} (${prompt.algorithm})")
+                                    Text(
+                                        text = prompt.fingerprint,
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Text("Trust this host key for future connections?")
+                                }
+                            },
+                            confirmButton = {
+                                Button(onClick = { prompt.decision.complete(true) }) {
+                                    Text("Trust")
+                                }
+                            },
+                            dismissButton = {
+                                TextButton(onClick = { prompt.decision.complete(false) }) {
+                                    Text("Reject")
+                                }
+                            },
+                        )
+                    }
                 }
 
                 AnimatedContent(
