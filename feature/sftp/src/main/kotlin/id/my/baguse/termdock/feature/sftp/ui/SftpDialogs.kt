@@ -28,9 +28,29 @@ internal fun RemoteFileEditorDialog(
     onSave: (forceOverwrite: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
+    val initialContent = remember(editor.remotePath) { editor.content }
+    val isDirty = editor.content != initialContent
+    var confirmDiscard by remember { mutableStateOf(false) }
+
+    if (confirmDiscard) {
+        AlertDialog(
+            onDismissRequest = { confirmDiscard = false },
+            title = { Text("Discard Unsaved Changes?") },
+            text = { Text("You have unsaved edits in ${editor.fileName}.") },
+            confirmButton = {
+                Button(onClick = { confirmDiscard = false; onDismiss() }) { Text("Discard") }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDiscard = false }) { Text("Keep Editing") }
+            },
+        )
+    }
+
     AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Edit: ${editor.fileName}") },
+        onDismissRequest = {
+            if (isDirty) confirmDiscard = true else onDismiss()
+        },
+        title = { Text(if (isDirty) "Edit: ${editor.fileName} *" else "Edit: ${editor.fileName}") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (editor.hasConflict) {
@@ -46,8 +66,11 @@ internal fun RemoteFileEditorDialog(
                 OutlinedTextField(
                     value = editor.content,
                     onValueChange = onContentChange,
-                    minLines = 6,
-                    maxLines = 12,
+                    textStyle = MaterialTheme.typography.bodySmall.copy(
+                        fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    ),
+                    minLines = 8,
+                    maxLines = 14,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -61,7 +84,9 @@ internal fun RemoteFileEditorDialog(
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text("Cancel") }
+            TextButton(onClick = { if (isDirty) confirmDiscard = true else onDismiss() }) {
+                Text("Cancel")
+            }
         },
     )
 }

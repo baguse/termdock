@@ -210,6 +210,39 @@ class SftpViewModel(
         if (parent.canRead()) refreshLocalDirectory(parent)
     }
 
+    fun createLocalDirectory(name: String) {
+        val clean = name.trim()
+        if (clean.isEmpty() || clean == "." || clean == ".." || clean.contains('/') || clean.contains('\\')) {
+            _uiState.update { it.copy(errorMessage = "Invalid folder name") }
+            return
+        }
+        val currentDir = File(_uiState.value.localPath)
+        val target = File(currentDir, clean)
+        val rootPath = initialLocalDir.canonicalPath
+        val targetPath = runCatching { target.canonicalPath }.getOrNull() ?: return
+        if (!targetPath.startsWith("$rootPath${File.separator}")) return
+        if (target.mkdirs() || target.isDirectory) {
+            refreshLocalDirectory(currentDir)
+        } else {
+            _uiState.update { it.copy(errorMessage = "Failed to create local folder") }
+        }
+    }
+
+    fun renameLocal(item: LocalFileItem, newName: String) {
+        val clean = newName.trim()
+        if (clean.isEmpty() || clean == "." || clean == ".." || clean.contains('/') || clean.contains('\\')) {
+            _uiState.update { it.copy(errorMessage = "Invalid file name") }
+            return
+        }
+        val parent = item.file.parentFile ?: return
+        val target = File(parent, clean)
+        if (item.file.renameTo(target)) {
+            refreshLocalDirectory(parent)
+        } else {
+            _uiState.update { it.copy(errorMessage = "Failed to rename ${item.name}") }
+        }
+    }
+
     fun navigateRemote(path: String) {
         val channel = sftpChannel ?: return
         val trimmed = path.trim()

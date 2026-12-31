@@ -340,7 +340,7 @@ fun SftpScreen(
                     }
                 }
             } else {
-                var activeMobilePane by remember { mutableStateOf("remote") }
+                var activeMobilePane by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf("remote") }
                 val copyPath: (String) -> Unit = { path ->
                     scope.launch {
                         clipboard.setClipEntry(ClipEntry(ClipData.newPlainText("Remote Path", path)))
@@ -366,6 +366,8 @@ fun SftpScreen(
                                 },
                                 onDelete = { deleteLocalTarget = it },
                                 onBatchDelete = viewModel::batchDeleteLocal,
+                                onCreateDir = viewModel::createLocalDirectory,
+                                onRename = viewModel::renameLocal,
                                 modifier = Modifier
                                     .weight(1f)
                                     .fillMaxHeight()
@@ -465,6 +467,8 @@ fun SftpScreen(
                                     },
                                     onDelete = { deleteLocalTarget = it },
                                     onBatchDelete = viewModel::batchDeleteLocal,
+                                    onCreateDir = viewModel::createLocalDirectory,
+                                    onRename = viewModel::renameLocal,
                                     modifier = Modifier.fillMaxSize(),
                                 )
                             }
@@ -496,11 +500,41 @@ private fun LocalPane(
     onExport: (LocalFileItem) -> Unit,
     onDelete: (LocalFileItem) -> Unit,
     onBatchDelete: (List<LocalFileItem>) -> Unit,
+    onCreateDir: (String) -> Unit,
+    onRename: (LocalFileItem, String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var actionTarget by remember { mutableStateOf<LocalFileItem?>(null) }
+    var renameTarget by remember { mutableStateOf<LocalFileItem?>(null) }
+    var showMkdirDialog by remember { mutableStateOf(false) }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedPaths by remember { mutableStateOf(setOf<String>()) }
+
+    if (showMkdirDialog) {
+        SingleInputDialog(
+            title = "New Local Folder",
+            label = "Folder name",
+            initialValue = "",
+            onConfirm = { name ->
+                onCreateDir(name)
+                showMkdirDialog = false
+            },
+            onDismiss = { showMkdirDialog = false },
+        )
+    }
+
+    renameTarget?.let { target ->
+        SingleInputDialog(
+            title = "Rename Local Item",
+            label = "New name",
+            initialValue = target.name,
+            onConfirm = { newName ->
+                onRename(target, newName)
+                renameTarget = null
+            },
+            onDismiss = { renameTarget = null },
+        )
+    }
 
     actionTarget?.let { item ->
         AlertDialog(
@@ -530,6 +564,13 @@ private fun LocalPane(
                     }
                     Button(
                         onClick = {
+                            renameTarget = item
+                            actionTarget = null
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) { Text("Rename") }
+                    Button(
+                        onClick = {
                             onDelete(item)
                             actionTarget = null
                         },
@@ -551,6 +592,9 @@ private fun LocalPane(
             onToggleSelection = {
                 selectionMode = !selectionMode
                 if (!selectionMode) selectedPaths = emptySet()
+            },
+            extraActions = {
+                SmallActionChip("+ Dir") { showMkdirDialog = true }
             },
         )
         if (selectionMode && selectedPaths.isNotEmpty()) {
