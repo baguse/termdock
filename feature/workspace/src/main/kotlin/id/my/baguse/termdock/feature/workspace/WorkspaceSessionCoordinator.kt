@@ -163,6 +163,7 @@ class WorkspaceSessionCoordinator(
     val paneMeta: StateFlow<Map<String, PaneConnectionMeta>> = _paneMeta.asStateFlow()
 
     private val ctrlOneShotForPane = AtomicReference<String?>(null)
+    private val altOneShotForPane = AtomicReference<String?>(null)
 
     @Volatile
     private var broadcastTargets: Set<String> = emptySet()
@@ -321,6 +322,10 @@ class WorkspaceSessionCoordinator(
         ctrlOneShotForPane.set(if (armed) paneId else null)
     }
 
+    fun setAltArmed(paneId: String, armed: Boolean) {
+        altOneShotForPane.set(if (armed) paneId else null)
+    }
+
     fun searchPane(paneId: String, query: String, caseSensitive: Boolean): List<String> =
         runtimes[paneId]?.adapter?.searchOutput(query, caseSensitive).orEmpty()
 
@@ -413,7 +418,7 @@ class WorkspaceSessionCoordinator(
         }
         val stdinJob = scope.launch(dispatchers.io) {
             runtime.adapter.outgoingBytes.collect { bytes ->
-                val payload = applyCtrlOneShot(paneId, bytes)
+                val payload = applyOneShotModifiers(paneId, bytes)
                 val targets = if (broadcastTargets.isNotEmpty() && paneId in broadcastTargets) {
                     broadcastTargets.mapNotNull { id -> runtimes[id]?.let { rt -> rt.shell?.let { rt to it } } }
                 } else {
@@ -485,7 +490,7 @@ class WorkspaceSessionCoordinator(
         }
         val stdinJob = scope.launch(dispatchers.io) {
             runtime.adapter.outgoingBytes.collect { bytes ->
-                val payload = applyCtrlOneShot(paneId, bytes)
+                val payload = applyOneShotModifiers(paneId, bytes)
                 runCatching {
                     synchronized(runtime.stdinLock) {
                         pty.stdin.write(payload)
@@ -507,14 +512,20 @@ class WorkspaceSessionCoordinator(
         runtime.ioJobs = listOf(stdoutJob, stdinJob, resizeJob)
     }
 
-    private fun applyCtrlOneShot(paneId: String, bytes: ByteArray): ByteArray {
-        if (bytes.size != 1 || !ctrlOneShotForPane.compareAndSet(paneId, null)) return bytes
-        val b = bytes[0].toInt() and 0xFF
-        return when (b) {
-            in 0x61..0x7A -> byteArrayOf((b - 0x60).toByte())
-            in 0x41..0x5A -> byteArrayOf((b - 0x40).toByte())
-            else -> bytes
+    private fun applyOneShotModifiers(paneId: String, bytes: ByteArray): ByteArray {
+        var result = bytes
+        if (result.size == 1 && ctrlOneShotForPane.compareAndSet(paneId, null)) {
+            val b = result[0].toInt() and 0xFF
+            result = when (b) {
+                in 0x61..0x7A -> byteArrayOf((b - 0x60).toByte())
+                in 0x41..0x5A -> byteArrayOf((b - 0x40).toByte())
+                else -> result
+            }
         }
+        if (result.isNotEmpty() && altOneShotForPane.compareAndSet(paneId, null)) {
+            result = byteArrayOf(0x1B) + result
+        }
+        return result
     }
 
     private suspend fun pumpStreamToTerminal(adapter: TermuxTerminalAdapter, stream: InputStream) =

@@ -794,7 +794,10 @@ class WorkspaceViewModel(
     }
 
     fun toggleAlt() {
-        localUi.update { it.copy(altActive = !it.altActive) }
+        val focused = focusedPaneId() ?: return
+        val next = !localUi.value.altActive
+        localUi.update { it.copy(altActive = next) }
+        coordinator.setAltArmed(focused, next)
     }
 
     fun sendAccessoryKey(key: TerminalKey) {
@@ -804,6 +807,7 @@ class WorkspaceViewModel(
         if (local.ctrlActive || local.altActive) {
             localUi.update { it.copy(ctrlActive = false, altActive = false) }
             coordinator.setCtrlArmed(focused, false)
+            coordinator.setAltArmed(focused, false)
         }
     }
 
@@ -812,6 +816,7 @@ class WorkspaceViewModel(
         coordinator.sendCtrlChar(focused, ch)
         localUi.update { it.copy(ctrlActive = false, altActive = false) }
         coordinator.setCtrlArmed(focused, false)
+        coordinator.setAltArmed(focused, false)
     }
 
     fun sendAccessoryText(text: String) {
