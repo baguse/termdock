@@ -71,6 +71,9 @@ data class WorkspaceUiState(
     val pendingCredentialPrompt: PendingCredentialPrompt? = null,
     val showTunnelsDialog: Boolean = false,
     val showLogsDialog: Boolean = false,
+    val showHostStatsDialog: Boolean = false,
+    val hostStatsLoading: Boolean = false,
+    val hostStatsOutput: String? = null,
     val supportsCloudflared: Boolean = false,
     val importStatusMessage: String? = null,
 )
@@ -110,6 +113,9 @@ class WorkspaceViewModel(
         val pendingCredentialPrompt: PendingCredentialPrompt? = null,
         val showTunnelsDialog: Boolean = false,
         val showLogsDialog: Boolean = false,
+        val showHostStatsDialog: Boolean = false,
+        val hostStatsLoading: Boolean = false,
+        val hostStatsOutput: String? = null,
         val importStatusMessage: String? = null,
     )
 
@@ -164,6 +170,9 @@ class WorkspaceViewModel(
             pendingCredentialPrompt = local.pendingCredentialPrompt,
             showTunnelsDialog = local.showTunnelsDialog,
             showLogsDialog = local.showLogsDialog,
+            showHostStatsDialog = local.showHostStatsDialog,
+            hostStatsLoading = local.hostStatsLoading,
+            hostStatsOutput = local.hostStatsOutput,
             supportsCloudflared = connectorRegistry.availableConnectors().any { it.id == "cloudflared" },
             importStatusMessage = local.importStatusMessage,
         )
@@ -290,6 +299,27 @@ class WorkspaceViewModel(
     fun openLogsDialog() = localUi.update { it.copy(showLogsDialog = true, showCommandPalette = false) }
     fun dismissLogsDialog() = localUi.update { it.copy(showLogsDialog = false) }
     fun clearConnectionLogs() = ConnectionLogBuffer.clear()
+
+    fun openHostStatsDialog() {
+        localUi.update { it.copy(showHostStatsDialog = true, showCommandPalette = false) }
+        refreshHostStats()
+    }
+
+    fun refreshHostStats() {
+        val focused = focusedPaneId() ?: return
+        viewModelScope.launch {
+            localUi.update { it.copy(hostStatsLoading = true) }
+            val result = coordinator.fetchHostStats(focused)
+            localUi.update {
+                it.copy(
+                    hostStatsLoading = false,
+                    hostStatsOutput = result.getOrElse { e -> "Failed: ${e.message}" },
+                )
+            }
+        }
+    }
+
+    fun dismissHostStatsDialog() = localUi.update { it.copy(showHostStatsDialog = false) }
 
     fun startLocalForward(localPort: Int, remoteHost: String, remotePort: Int) {
         val focused = focusedPaneId() ?: return

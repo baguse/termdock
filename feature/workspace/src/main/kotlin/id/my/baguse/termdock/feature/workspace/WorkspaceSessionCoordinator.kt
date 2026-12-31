@@ -345,6 +345,18 @@ class WorkspaceSessionCoordinator(
     fun getPaneUrls(paneId: String): List<String> =
         runtimes[paneId]?.adapter?.extractUrls().orEmpty()
 
+    suspend fun fetchHostStats(paneId: String): Result<String> {
+        val session = runtimes[paneId]?.session
+            ?: return Result.failure(IllegalStateException("No active SSH session on focused pane"))
+        return runCatching {
+            val res = session.executeCommand(
+                "uname -srm && uptime && (free -h 2>/dev/null || true) && df -h /",
+                timeoutMs = 8_000L,
+            )
+            res.stdout.ifBlank { res.stderr }.ifBlank { "No output (exit=${res.exitCode})" }
+        }
+    }
+
     fun startLocalForward(
         paneId: String,
         localPort: Int,

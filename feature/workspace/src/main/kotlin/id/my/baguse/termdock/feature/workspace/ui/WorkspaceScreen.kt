@@ -253,6 +253,15 @@ fun WorkspaceScreen(
         )
     }
 
+    if (state.showHostStatsDialog) {
+        HostStatsDialog(
+            isLoading = state.hostStatsLoading,
+            output = state.hostStatsOutput,
+            onRefresh = viewModel::refreshHostStats,
+            onDismiss = viewModel::dismissHostStatsDialog,
+        )
+    }
+
     state.tabOptionsTarget?.let { tab ->
         TabOptionsDialog(
             tab = tab,
@@ -395,6 +404,7 @@ fun WorkspaceScreen(
                     onOpenHome = onOpenHome,
                     onOpenFiles = onOpenFiles,
                     onOpenLogs = viewModel::openLogsDialog,
+                    onOpenHostStats = viewModel::openHostStatsDialog,
                     onOpenPalette = viewModel::openCommandPalette,
                     fontSizeSp = fontSizeSp,
                     onFontSizeChange = onFontSizeChange,
@@ -500,6 +510,7 @@ private fun WorkspaceTabBar(
     onOpenHome: () -> Unit,
     onOpenFiles: () -> Unit,
     onOpenLogs: () -> Unit,
+    onOpenHostStats: () -> Unit,
     onOpenPalette: () -> Unit,
     fontSizeSp: Float,
     onFontSizeChange: (Float) -> Unit,
@@ -643,6 +654,10 @@ private fun WorkspaceTabBar(
                     DropdownMenuItem(
                         text = { Text("Connection Logs") },
                         onClick = { showOverflow = false; onOpenLogs() },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Host Live Stats") },
+                        onClick = { showOverflow = false; onOpenHostStats() },
                     )
                     DropdownMenuItem(
                         text = { Text("Zoom In Font (Ctrl+=)") },
