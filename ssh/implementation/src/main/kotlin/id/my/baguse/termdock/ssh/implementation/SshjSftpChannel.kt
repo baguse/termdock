@@ -135,6 +135,6 @@ internal class SshjSftpChannel(
     }
 
     private companion object {
-        const val TRANSFER_BUFFER_SIZE = 8192
+        const val TRANSFER_BUFFER_SIZE = 65_536
     }
 }

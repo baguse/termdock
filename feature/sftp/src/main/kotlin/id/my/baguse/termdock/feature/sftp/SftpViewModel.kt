@@ -561,15 +561,21 @@ class SftpViewModel(
         }
         val job = viewModelScope.launch(dispatchers.io) {
             updateTransfer(item.id) { it.copy(status = TransferStatus.IN_PROGRESS) }
+            var lastProgressEmitMs = 0L
+            fun reportProgress(transferred: Long, total: Long) {
+                val now = System.currentTimeMillis()
+                if (now - lastProgressEmitMs >= 100L || (total > 0L && transferred >= total)) {
+                    lastProgressEmitMs = now
+                    updateTransfer(item.id) {
+                        it.copy(bytesTransferred = transferred, totalBytes = total)
+                    }
+                }
+            }
             try {
                 when (item.direction) {
                     TransferDirection.DOWNLOAD -> {
                         File(item.localPath).outputStream().use { out ->
-                            channel.downloadFile(item.remotePath, out) { transferred, total ->
-                                updateTransfer(item.id) {
-                                    it.copy(bytesTransferred = transferred, totalBytes = total)
-                                }
-                            }
+                            channel.downloadFile(item.remotePath, out, ::reportProgress)
                         }
                         refreshLocalDirectory(File(_uiState.value.localPath))
                     }
@@ -577,11 +583,7 @@ class SftpViewModel(
                     TransferDirection.UPLOAD -> {
                         val file = File(item.localPath)
                         file.inputStream().use { input ->
-                            channel.uploadFile(input, item.remotePath, file.length()) { transferred, total ->
-                                updateTransfer(item.id) {
-                                    it.copy(bytesTransferred = transferred, totalBytes = total)
-                                }
-                            }
+                            channel.uploadFile(input, item.remotePath, file.length(), ::reportProgress)
                         }
                         loadRemoteDirectory(channel, _uiState.value.remotePath)
                     }
