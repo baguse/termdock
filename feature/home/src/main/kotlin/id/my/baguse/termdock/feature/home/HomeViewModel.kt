@@ -3,6 +3,8 @@ package id.my.baguse.termdock.feature.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import id.my.baguse.termdock.core.common.AppDispatchers
+import id.my.baguse.termdock.core.security.CredentialStore
+import id.my.baguse.termdock.domain.connection.AuthenticationConfig
 import id.my.baguse.termdock.domain.connection.ServerGroup
 import id.my.baguse.termdock.domain.connection.ServerRepository
 import id.my.baguse.termdock.domain.connection.SshConnectionProfile
@@ -58,6 +60,7 @@ class HomeViewModel(
     private val workspaceRepository: WorkspaceRepository,
     private val sessionManager: SshSessionManager,
     private val dispatchers: AppDispatchers,
+    private val credentialStore: CredentialStore? = null,
 ) : ViewModel() {
 
     private val filterState = MutableStateFlow<ServerFilter>(ServerFilter.All)
@@ -148,6 +151,11 @@ class HomeViewModel(
 
     fun deleteServer(profileId: String) {
         viewModelScope.launch {
+            val server = serverRepository.getServer(profileId)
+            val auth = server?.authentication
+            if (auth is AuthenticationConfig.Password) {
+                runCatching { credentialStore?.deleteSecret(auth.credentialId) }
+            }
             serverRepository.deleteServer(profileId)
         }
     }

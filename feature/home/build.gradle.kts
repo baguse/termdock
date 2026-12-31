@@ -24,6 +24,7 @@ android {
 dependencies {
     implementation(project(":core:common"))
     implementation(project(":core:design-system"))
+    implementation(project(":core:security"))
     implementation(project(":domain:connection"))
     implementation(project(":domain:workspace"))
     implementation(project(":ssh:api"))
