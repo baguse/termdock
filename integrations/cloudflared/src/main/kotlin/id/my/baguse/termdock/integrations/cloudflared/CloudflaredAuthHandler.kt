@@ -37,14 +37,11 @@ internal object CloudflaredStderrParser {
     fun extractAuthUrl(line: String): String? {
         val match = urlRegex.find(line)?.value ?: return null
         val cleaned = match.trimEnd('.', ',', ')', ']')
-        return if (
-            cleaned.contains("cloudflareaccess.com", ignoreCase = true) ||
-            line.contains("browser", ignoreCase = true) ||
-            line.contains("login", ignoreCase = true)
-        ) {
-            cleaned
-        } else {
-            null
-        }
+        val host = runCatching { java.net.URI(cleaned).host?.lowercase() }.getOrNull() ?: return null
+        val isAllowedCloudflareHost = host == "cloudflareaccess.com" ||
+            host.endsWith(".cloudflareaccess.com") ||
+            host == "dash.cloudflare.com" ||
+            host == "one.dash.cloudflare.com"
+        return if (isAllowedCloudflareHost) cleaned else null
     }
 }
