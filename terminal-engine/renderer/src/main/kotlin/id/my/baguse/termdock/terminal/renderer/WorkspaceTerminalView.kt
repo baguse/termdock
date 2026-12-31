@@ -66,7 +66,20 @@ fun WorkspaceTerminalView(
     DisposableEffect(adapter, terminalViewRef) {
         val view = terminalViewRef
         adapter.onTextChangedCallback = {
-            view?.onScreenUpdated()
+            view?.let { tv ->
+                val prevTopRow = tv.topRow
+                val emu = tv.mEmulator
+                val scrollDelta = emu?.scrollCounter ?: 0
+                tv.onScreenUpdated()
+                if (prevTopRow < 0 && emu != null && !tv.isSelectingText) {
+                    val maxTranscript = emu.screen?.activeTranscriptRows ?: 0
+                    val restored = (prevTopRow - scrollDelta).coerceIn(-maxTranscript, 0)
+                    if (restored != tv.topRow) {
+                        tv.topRow = restored
+                        tv.invalidate()
+                    }
+                }
+            }
         }
         adapter.onCopyToClipboardCallback = { text ->
             val clip = ClipData.newPlainText("Termdock", text).apply {
