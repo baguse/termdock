@@ -1,6 +1,7 @@
 package id.my.baguse.termdock
 
 import android.Manifest
+import android.content.ContentResolver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -308,11 +309,12 @@ class MainActivity : FragmentActivity() {
 
     private fun extractSharedUri(intent: Intent?): Uri? {
         if (intent?.action != Intent.ACTION_SEND) return null
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        val uri = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)
         } else {
             @Suppress("DEPRECATION")
             intent.getParcelableExtra(Intent.EXTRA_STREAM)
         }
+        return uri?.takeIf { it.scheme == ContentResolver.SCHEME_CONTENT }
     }
 }

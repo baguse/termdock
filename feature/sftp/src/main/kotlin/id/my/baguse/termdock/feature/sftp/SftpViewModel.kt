@@ -380,21 +380,32 @@ class SftpViewModel(
     }
 
     fun enqueueUploadUri(uri: Uri, contentResolver: ContentResolver) {
+        if (uri.scheme != ContentResolver.SCHEME_CONTENT) {
+            _uiState.update { it.copy(errorMessage = "Only content:// URIs are supported for uploads") }
+            return
+        }
         viewModelScope.launch {
-            val localFile = withContext(dispatchers.io) {
-                val rawName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-                    ?.use { cursor ->
-                        if (cursor.moveToFirst()) cursor.getString(0) else null
+            val localFile = runCatching {
+                withContext(dispatchers.io) {
+                    val rawName = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                        ?.use { cursor ->
+                            if (cursor.moveToFirst()) cursor.getString(0) else null
+                        }
+                        ?: uri.lastPathSegment
+                        ?: "shared_file_${System.currentTimeMillis()}"
+                    val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
+                        .ifBlank { "shared_file_${System.currentTimeMillis()}" }
+                    val target = resolveUniqueLocalFile(initialLocalDir, safeName)
+                    val stream = contentResolver.openInputStream(uri)
+                        ?: error("Unable to open shared content")
+                    stream.use { input ->
+                        target.outputStream().use { output -> input.copyTo(output) }
                     }
-                    ?: uri.lastPathSegment
-                    ?: "shared_file_${System.currentTimeMillis()}"
-                val safeName = rawName.substringAfterLast('/').substringAfterLast('\\')
-                    .ifBlank { "shared_file_${System.currentTimeMillis()}" }
-                val target = resolveUniqueLocalFile(initialLocalDir, safeName)
-                contentResolver.openInputStream(uri)?.use { input ->
-                    target.outputStream().use { output -> input.copyTo(output) }
+                    target
                 }
-                target
+            }.getOrElse { err ->
+                _uiState.update { it.copy(errorMessage = err.message ?: "Failed to read shared file") }
+                return@launch
             }
             refreshLocalDirectory(initialLocalDir)
             val item = LocalFileItem(
