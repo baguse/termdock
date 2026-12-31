@@ -15,10 +15,14 @@ import id.my.baguse.termdock.ssh.api.SshSessionSnapshot
 import id.my.baguse.termdock.ssh.api.SshSessionState
 import id.my.baguse.termdock.transport.api.SshTransportConfig
 import id.my.baguse.termdock.transport.api.SshTransportProvider
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.coroutineContext
 import net.schmizz.sshj.DefaultConfig
 import net.schmizz.sshj.SSHClient
 import net.schmizz.sshj.common.SecurityUtils
@@ -74,8 +78,31 @@ class DefaultSshSessionManager(
         return connectWithProfile(profile)
     }
 
-    suspend fun connectWithProfile(profile: SshConnectionProfile): SshSession =
-        withContext(dispatchers.io) {
+    private class JumpChainContext(
+        val visitedProfileIds: Set<String>,
+    ) : AbstractCoroutineContextElement(Key) {
+        companion object Key : CoroutineContext.Key<JumpChainContext>
+    }
+
+    suspend fun connectWithProfile(profile: SshConnectionProfile): SshSession {
+        val existingChain = coroutineContext[JumpChainContext]?.visitedProfileIds.orEmpty()
+        if (profile.id in existingChain) {
+            throw SshException(
+                SshError.ProxyConnectionFailed(
+                    providerId = "ssh-jump",
+                    reason = "Jump host cycle detected involving ${profile.name}",
+                ),
+            )
+        }
+        if (existingChain.size >= MAX_JUMP_DEPTH) {
+            throw SshException(
+                SshError.ProxyConnectionFailed(
+                    providerId = "ssh-jump",
+                    reason = "Maximum jump host depth ($MAX_JUMP_DEPTH) exceeded",
+                ),
+            )
+        }
+        return withContext(dispatchers.io + JumpChainContext(existingChain + profile.id)) {
             val transportConfig = profile.toTransportConfig()
             val provider = transportProviders.firstOrNull { it.supports(transportConfig) }
                 ?: throw SshException(
@@ -107,6 +134,10 @@ class DefaultSshSessionManager(
                 ConnectionLogBuffer.log("SSH", "Handshake complete, authenticating (${profile.authentication::class.simpleName})...")
                 authenticate(client, profile)
                 ConnectionLogBuffer.log("SSH", "Authenticated and connected")
+            } catch (e: CancellationException) {
+                runCatching { client.close() }
+                runCatching { transport.close() }
+                throw e
             } catch (e: SshException) {
                 ConnectionLogBuffer.log("SSH", "Failed: ${e.message}")
                 runCatching { client.close() }
@@ -265,6 +296,7 @@ class DefaultSshSessionManager(
     }
 
     companion object {
+        private const val MAX_JUMP_DEPTH = 5
         @Volatile
         private var bcInitialized = false
 

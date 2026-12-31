@@ -36,6 +36,8 @@ class JumpHostTransportProvider(
             val sessionManager = sessionManagerProvider()
             val jumpSession = try {
                 sessionManager.connect(config.jumpProfileId)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: SshException) {
                 throw e
             } catch (e: Exception) {
