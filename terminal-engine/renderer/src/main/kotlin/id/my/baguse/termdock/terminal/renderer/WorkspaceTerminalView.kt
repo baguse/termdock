@@ -1,9 +1,12 @@
 package id.my.baguse.termdock.terminal.renderer
 
 import android.content.ClipData
+import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Typeface
+import android.os.Build
+import android.os.PersistableBundle
 import android.util.TypedValue
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -55,8 +58,15 @@ fun WorkspaceTerminalView(
             view?.onScreenUpdated()
         }
         adapter.onCopyToClipboardCallback = { text ->
+            val clip = ClipData.newPlainText("Termdock", text).apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    description.extras = PersistableBundle().apply {
+                        putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+                    }
+                }
+            }
             view?.context?.getSystemService(ClipboardManager::class.java)
-                ?.setPrimaryClip(ClipData.newPlainText("Termdock", text))
+                ?.setPrimaryClip(clip)
         }
         adapter.onPasteFromClipboardCallback = {
             val clip = view?.context?.getSystemService(ClipboardManager::class.java)
