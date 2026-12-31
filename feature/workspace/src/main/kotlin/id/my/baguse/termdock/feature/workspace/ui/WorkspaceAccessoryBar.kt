@@ -136,7 +136,7 @@ internal fun TerminalAccessoryBar(
 }
 
 @Composable
-private fun AccessoryChip(
+internal fun AccessoryChip(
     label: String,
     active: Boolean,
     onClick: () -> Unit,
