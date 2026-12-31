@@ -121,10 +121,11 @@ class DirectSshPocViewModel(
         }
 
         viewModelScope.launch {
-            _uiState.update { it.copy(isConnecting = true, errorMessage = null) }
+            _uiState.update { it.copy(isConnecting = true, errorMessage = null, password = "") }
             val credId = "poc-${UUID.randomUUID()}"
+            val passwordBytes = snapshot.password.toByteArray(Charsets.UTF_8)
             try {
-                credentialStore.saveSecret(credId, snapshot.password.toByteArray(Charsets.UTF_8))
+                credentialStore.saveSecret(credId, passwordBytes)
                 val now = System.currentTimeMillis()
                 val profile = SshConnectionProfile(
                     id = "poc-profile",
@@ -156,6 +157,8 @@ class DirectSshPocViewModel(
                 _uiState.update {
                     it.copy(isConnecting = false, isConnected = false, errorMessage = e.message ?: "Connection failed")
                 }
+            } finally {
+                passwordBytes.fill(0)
             } finally {
                 credentialStore.deleteSecret(credId)
             }

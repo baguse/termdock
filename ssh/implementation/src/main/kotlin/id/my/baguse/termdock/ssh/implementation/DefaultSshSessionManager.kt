@@ -193,7 +193,7 @@ class DefaultSshSessionManager(
                     if (passphraseChars != null) {
                         client.loadKeys(privateKeyPem, null, PasswordUtils.createOneOff(passphraseChars.copyOf()))
                     } else {
-                        client.loadKeys(StringReader(privateKeyPem).readText(), null, null)
+                        client.loadKeys(privateKeyPem, null, null)
                     }
                 } finally {
                     passphraseChars?.fill('\u0000')
