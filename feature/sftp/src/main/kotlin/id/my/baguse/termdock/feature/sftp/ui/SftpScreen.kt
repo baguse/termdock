@@ -878,6 +878,7 @@ private fun PaneHeader(
     onTitleClick: (() -> Unit)? = null,
     selectionMode: Boolean = false,
     onToggleSelection: () -> Unit = {},
+    extraActions: (@Composable androidx.compose.foundation.layout.RowScope.() -> Unit)? = null,
 ) {
     Row(
         modifier = Modifier
@@ -896,6 +897,7 @@ private fun PaneHeader(
                 .weight(1f)
                 .let { if (onTitleClick != null) it.clickable(onClick = onTitleClick) else it },
         )
+        extraActions?.invoke(this)
         SmallActionChip("Select", active = selectionMode, onClick = onToggleSelection)
         if (onHome != null) {
             SmallActionChip("~", onClick = onHome)

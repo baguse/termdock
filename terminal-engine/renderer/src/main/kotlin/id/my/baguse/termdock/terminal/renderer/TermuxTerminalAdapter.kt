@@ -56,7 +56,7 @@ class TermuxTerminalAdapter(
     internal var onBellCallback: (() -> Unit)? = null
 
     @Volatile
-    internal var onTitleChangedCallback: ((String) -> Unit)? = null
+    var onTitleChangedCallback: ((String) -> Unit)? = null
 
     private val sessionClient = object : TerminalSessionClient {
         override fun onTextChanged(changedSession: TerminalSession) {
