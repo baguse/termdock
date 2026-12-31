@@ -709,6 +709,10 @@ private fun TerminalAccessoryBar(
             }
             AccessoryChip("TAB", false) { performHaptic(); onKey(TerminalKey.TAB) }
             AccessoryChip("^C", false) { performHaptic(); onCtrlC() }
+            AccessoryChip("↑", false) { performHaptic(); onKey(TerminalKey.ARROW_UP) }
+            AccessoryChip("↓", false) { performHaptic(); onKey(TerminalKey.ARROW_DOWN) }
+            AccessoryChip("←", false) { performHaptic(); onKey(TerminalKey.ARROW_LEFT) }
+            AccessoryChip("→", false) { performHaptic(); onKey(TerminalKey.ARROW_RIGHT) }
             AccessoryChip("COPY", false) { performHaptic(); onCopyOutput() }
             AccessoryChip("PASTE", false) { performHaptic(); onPaste() }
             if (snippets.isNotEmpty()) {
@@ -731,10 +735,6 @@ private fun TerminalAccessoryBar(
                     }
                 }
             }
-            AccessoryChip("↑", false) { performHaptic(); onKey(TerminalKey.ARROW_UP) }
-            AccessoryChip("↓", false) { performHaptic(); onKey(TerminalKey.ARROW_DOWN) }
-            AccessoryChip("←", false) { performHaptic(); onKey(TerminalKey.ARROW_LEFT) }
-            AccessoryChip("→", false) { performHaptic(); onKey(TerminalKey.ARROW_RIGHT) }
             if (extraKeysPreset != "MINIMAL") {
                 AccessoryChip("HOME", false) { performHaptic(); onKey(TerminalKey.HOME) }
                 AccessoryChip("END", false) { performHaptic(); onKey(TerminalKey.END) }
