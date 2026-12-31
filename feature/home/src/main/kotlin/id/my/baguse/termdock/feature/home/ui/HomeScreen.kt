@@ -71,6 +71,31 @@ fun HomeScreen(
     var showMultiExec by remember { mutableStateOf(false) }
     var groupAssignTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
     var editServerTarget by remember { mutableStateOf<SshConnectionProfile?>(null) }
+    var deleteConfirmTitle by remember { mutableStateOf<String?>(null) }
+    var deleteConfirmMessage by remember { mutableStateOf<String?>(null) }
+    var deleteConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+
+    if (deleteConfirmTitle != null && deleteConfirmAction != null) {
+        AlertDialog(
+            onDismissRequest = { deleteConfirmTitle = null; deleteConfirmAction = null },
+            title = { Text(deleteConfirmTitle.orEmpty()) },
+            text = { Text(deleteConfirmMessage.orEmpty(), style = MaterialTheme.typography.bodyMedium) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        deleteConfirmAction?.invoke()
+                        deleteConfirmTitle = null
+                        deleteConfirmAction = null
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteConfirmTitle = null; deleteConfirmAction = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
+    }
 
     if (showNewWorkspace) {
         SingleNameDialog(
@@ -199,11 +224,18 @@ fun HomeScreen(
                         workspace = ws,
                         canDelete = state.workspaces.size > 1,
                         onOpen = { onOpenWorkspace(ws.id) },
-                        onDelete = { viewModel.deleteWorkspace(ws.id) },
+                        onDelete = {
+                            deleteConfirmTitle = "Delete Workspace?"
+                            deleteConfirmMessage = "Delete workspace \"${ws.name}\" and its tab layout?"
+                            deleteConfirmAction = { viewModel.deleteWorkspace(ws.id) }
+                        },
                     )
                 }
 
                 item {
+                    val activeGroup = (state.filter as? ServerFilter.Group)?.let { f ->
+                        state.groups.firstOrNull { it.id == f.groupId }
+                    }
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -212,7 +244,19 @@ fun HomeScreen(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text("Servers", style = MaterialTheme.typography.titleMedium)
-                        HomeChip("+ Group") { showNewGroup = true }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            if (activeGroup != null) {
+                                HomeChip("Delete Group") {
+                                    deleteConfirmTitle = "Delete Group?"
+                                    deleteConfirmMessage = "Remove group \"${activeGroup.name}\"? Servers in it will be ungrouped."
+                                    deleteConfirmAction = {
+                                        viewModel.setFilter(ServerFilter.All)
+                                        viewModel.deleteGroup(activeGroup.id)
+                                    }
+                                }
+                            }
+                            HomeChip("+ Group") { showNewGroup = true }
+                        }
                     }
                 }
 
@@ -271,7 +315,11 @@ fun HomeScreen(
                             onEdit = { editServerTarget = server },
                             onToggleFavorite = { viewModel.toggleFavorite(server) },
                             onAssignGroup = { groupAssignTarget = server },
-                            onDelete = { viewModel.deleteServer(server.id) },
+                            onDelete = {
+                                deleteConfirmTitle = "Delete Server?"
+                                deleteConfirmMessage = "Delete \"${server.name}\" (${server.username}@${server.hostname}:${server.port}) and its stored password?"
+                                deleteConfirmAction = { viewModel.deleteServer(server.id) }
+                            },
                         )
                     }
                 }

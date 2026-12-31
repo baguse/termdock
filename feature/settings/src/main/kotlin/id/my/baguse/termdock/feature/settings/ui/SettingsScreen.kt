@@ -72,6 +72,7 @@ fun SettingsScreen(
     var keyName by remember { mutableStateOf("") }
     var selectedAlgo by remember { mutableStateOf(GeneratedKeyAlgorithm.ED25519) }
     var pushTargetKey by remember { mutableStateOf<SshKeyMetadata?>(null) }
+    var deleteKeyTarget by remember { mutableStateOf<SshKeyMetadata?>(null) }
     var pendingExportBytes by remember { mutableStateOf<ByteArray?>(null) }
     var showExportPassphraseDialog by remember { mutableStateOf(false) }
     var includeCredentialsInBackup by remember { mutableStateOf(true) }
@@ -114,6 +115,30 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+
+    deleteKeyTarget?.let { key ->
+        AlertDialog(
+            onDismissRequest = { deleteKeyTarget = null },
+            title = { Text("Delete SSH Key?") },
+            text = {
+                Text(
+                    "Delete \"${key.name}\" (${key.algorithm}) from the keystore? Servers using this key will no longer be able to authenticate with it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.deleteKey(key)
+                        deleteKeyTarget = null
+                    },
+                ) { Text("Delete") }
+            },
+            dismissButton = {
+                TextButton(onClick = { deleteKeyTarget = null }) { Text("Cancel") }
+            },
+        )
     }
 
     if (showExportPassphraseDialog) {
@@ -585,7 +610,7 @@ fun SettingsScreen(
                                 Surface(
                                     color = MaterialTheme.colorScheme.surface,
                                     shape = MaterialTheme.shapes.small,
-                                    modifier = Modifier.clickable { viewModel.deleteKey(key) },
+                                    modifier = Modifier.clickable { deleteKeyTarget = key },
                                 ) {
                                     Text(
                                         text = "Delete",
